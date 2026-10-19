@@ -4,11 +4,16 @@ import { sections, appSettings } from "@/db/schema";
 import { asc, eq } from "drizzle-orm";
 import SiteShell from "@/components/site/SiteShell";
 import ComingSoon from "@/components/site/ComingSoon";
+import InLucru from "@/components/site/InLucru";
 import { LAUNCH_AT } from "@/lib/launch-window";
 import { auth } from "@/auth";
 
 export const dynamic = "force-dynamic";
 export const revalidate = 0;
+
+// Site public în mentenanță: landing-ul arată doar „ÎN LUCRU”.
+// Pune false ca să revină site-ul normal.
+const MAINTENANCE = true;
 
 export default async function Home() {
   // Authenticated members shouldn't land on the marketing page — bounce
@@ -21,6 +26,8 @@ export default async function Home() {
     if (role === "coach") redirect("/coach");
     redirect("/dashboard");
   }
+
+  if (MAINTENANCE) return <InLucru />;
 
   // Pre-launch: hide the whole marketing site behind the full-screen countdown.
   // Decided server-side so no site content is sent before the reveal moment.
