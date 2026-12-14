@@ -32,3 +32,14 @@ export async function drawGiveaway(): Promise<DrawResult> {
   if (!res.ok) throw new Error("Nu am putut extrage. Încearcă din nou.");
   return DrawResultSchema.parse(await res.json());
 }
+
+/** Admin: trimite din nou pe mail biletele unei comenzi. */
+export async function resendTicketEmail(sessionId: string): Promise<void> {
+  const res = await fetch("/api/admin/tickets/email", {
+    method: "POST",
+    headers: { "content-type": "application/json" },
+    body: JSON.stringify({ sessionId }),
+  });
+  if (res.status === 403) throw new Error("Nu mai ești logat ca admin.");
+  if (!res.ok) throw new Error("Mailul nu a plecat.");
+}

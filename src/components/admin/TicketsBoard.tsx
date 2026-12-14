@@ -2,7 +2,7 @@
 import { useState } from "react";
 import { useRouter } from "next/navigation";
 import type { AdminTicket, EventState, EventStats, GiveawayState, GiveawayWinner, TicketEvent } from "@/contract/event";
-import { drawGiveaway, saveSalesState } from "@/data/gate";
+import { drawGiveaway, resendTicketEmail, saveSalesState } from "@/data/gate";
 
 const TZ = "Europe/Bucharest";
 const lei = (b: number) => (b / 100).toLocaleString("ro-RO", { maximumFractionDigits: 2 });
@@ -78,6 +78,17 @@ export default function TicketsBoard({
       setCopied(sessionId);
     } catch {
       window.prompt("Link-ul cu biletele", url);
+    }
+  }
+  const [mailing, setMailing] = useState<Record<string, string>>({});
+
+  async function mailTickets(sessionId: string) {
+    setMailing((m) => ({ ...m, [sessionId]: "Se trimite…" }));
+    try {
+      await resendTicketEmail(sessionId);
+      setMailing((m) => ({ ...m, [sessionId]: "Trimis" }));
+    } catch (err) {
+      setMailing((m) => ({ ...m, [sessionId]: err instanceof Error ? err.message : "Mailul nu a plecat." }));
     }
   }
   const revenue = stats.waves.reduce((a, w) => a + w.revenueBani, 0);
@@ -210,9 +221,20 @@ export default function TicketsBoard({
                     <td>{t.usedAt ? <span className="tk-used">a intrat {dt(t.usedAt)}</span> : <span className="tk-free">nu încă</span>}</td>
                     <td>
                       {t.seq === 1 ? (
-                        <button type="button" className="tk-link" onClick={() => copyLink(t.sessionId)}>
-                          {copied === t.sessionId ? "Copiat" : "Copiază link-ul"}
-                        </button>
+                        <>
+                          <button type="button" className="tk-link" onClick={() => copyLink(t.sessionId)}>
+                            {copied === t.sessionId ? "Copiat" : "Copiază link-ul"}
+                          </button>{" "}
+                          ·{" "}
+                          <button
+                            type="button"
+                            className="tk-link"
+                            disabled={mailing[t.sessionId] === "Se trimite…"}
+                            onClick={() => mailTickets(t.sessionId)}
+                          >
+                            {mailing[t.sessionId] ?? "Trimite pe mail"}
+                          </button>
+                        </>
                       ) : null}
                     </td>
                   </tr>
