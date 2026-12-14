@@ -26,12 +26,12 @@ export const metadata: Metadata = PARTY
   ? {
       title: "Petrecere de Crăciun la patinoar · 23 decembrie",
       description:
-        "Miercuri, 23 decembrie, 18:00 - 23:00, pe patinoar: DJ desk, candy bar, 50% reducere la patinoar, cadou Catena și giveaway. Bilete online.",
+        "Miercuri, 23 decembrie, 18:00 - 23:00, la Patinoar VIVO Constanța: DJ desk, candy bar, 50% reducere la patinoar, cadou Catena și giveaway. Bilete online.",
       alternates: { canonical: "/" },
       openGraph: {
         url: "/",
         title: "Petrecere de Crăciun la patinoar",
-        description: "23 decembrie, 18:00 - 23:00. DJ desk, candy bar, cadouri și giveaway.",
+        description: "23 decembrie, 18:00 - 23:00, Patinoar VIVO Constanța. DJ desk, candy bar, cadouri și giveaway.",
         images: [{ url: "/mueve-logo.png", width: 1200, height: 630, alt: "MUEVE UNIVERSE" }],
       },
     }

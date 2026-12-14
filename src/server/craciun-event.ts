@@ -17,7 +17,7 @@ export const CRACIUN_BASE: Omit<TicketEvent, "waves" | "sales"> = {
   subtitle: "la patinoar",
   startsAt: "2026-12-23T16:00:00Z", // 18:00 București
   endsAt: "2026-12-23T21:00:00Z", // 23:00 București
-  venue: null, // locul exact se anunță; pagina arată „Locul exact îl anunțăm în curând”
+  venue: { name: "Patinoar VIVO", address: "Constanța" },
   heroTags: ["DJ desk\ncandy bar", "giveaway\ncadou surpriză"],
   includes: [
     { icon: "headphones", title: "DJ desk", text: "Muzică toată seara pe gheață." },
