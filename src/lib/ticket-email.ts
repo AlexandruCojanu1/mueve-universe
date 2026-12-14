@@ -19,7 +19,6 @@ export type TicketEmail = {
 export async function buildTicketEmail(ev: TicketEvent, order: TicketOrderView): Promise<TicketEmail> {
   const when = new Date(ev.startsAt).toLocaleDateString("ro-RO", { weekday: "long", day: "numeric", month: "long", timeZone: TZ });
   const start = new Date(ev.startsAt).toLocaleTimeString("ro-RO", { hour: "2-digit", minute: "2-digit", timeZone: TZ });
-  const end = new Date(ev.endsAt).toLocaleTimeString("ro-RO", { hour: "2-digit", minute: "2-digit", timeZone: TZ });
   const where = ev.venue ? `${ev.venue.name}, ${ev.venue.address}` : "patinoar (adresa pe pagina evenimentului)";
   const n = order.tickets.length;
   const ordersUrl = `${SITE_URL}/${ev.slug}/bilete?s=${encodeURIComponent(order.sessionId)}`;
@@ -50,7 +49,7 @@ export async function buildTicketEmail(ev: TicketEvent, order: TicketOrderView):
   <div style="max-width:520px;margin:0 auto;padding:32px 20px;color:#ffffff">
     <div style="text-align:center;font-weight:900;font-size:26px;line-height:1.1;color:#fff200;text-transform:uppercase">${esc(ev.title)}</div>
     <div style="text-align:center;font-size:22px;margin:2px 0 18px">${esc(ev.subtitle)}</div>
-    <p style="font-size:15px;line-height:1.5;margin:0 0 6px">Salut, ${esc(order.buyerName.split(" ")[0])}! Ai ${n === 1 ? "biletul" : `${n} bilete`} pentru ${when}, ${start} - ${end}, la ${esc(where)}.</p>
+    <p style="font-size:15px;line-height:1.5;margin:0 0 6px">Salut, ${esc(order.buyerName.split(" ")[0])}! Ai ${n === 1 ? "biletul" : `${n} bilete`} pentru ${when}, start ${start}, la ${esc(where)}.</p>
     <p style="font-size:15px;line-height:1.5;margin:0 0 20px">Arată QR-ul la intrare, de pe telefon. Fiecare bilet intră o singură dată, așa că poți trimite câte unul fiecărui prieten.</p>
     ${cards}
     <p style="text-align:center;margin:8px 0 22px"><a href="${ordersUrl}" style="background:#fff200;color:#c40000;text-decoration:none;padding:14px 28px;border-radius:999px;font-weight:900;text-transform:uppercase;font-size:14px;display:inline-block">Toate biletele</a></p>
@@ -60,7 +59,7 @@ export async function buildTicketEmail(ev: TicketEvent, order: TicketOrderView):
 
   const text = [
     `${ev.title} ${ev.subtitle}`,
-    `${when}, ${start} - ${end}, ${where}`,
+    `${when}, start ${start}, ${where}`,
     "",
     ...order.tickets.map((t) => `Biletul ${t.seq} din ${t.of}: ${t.code}  ${ticketUrl(ev.slug, t.token)}`),
     "",

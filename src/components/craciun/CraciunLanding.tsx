@@ -79,7 +79,6 @@ export default function CraciunLanding({ ev, plata }: { ev: TicketEvent; plata?:
   const ended = Date.now() >= Date.parse(ev.endsAt);
   const heroCta = open ? "Cumpără bilet" : ev.sales === "sold_out" ? "Bilete sold out" : "Vânzarea s-a încheiat";
   const start = fmtTime(ev.startsAt);
-  const end = fmtTime(ev.endsAt);
   const day = fmtShort(ev.startsAt);
 
   return (
@@ -227,7 +226,7 @@ export default function CraciunLanding({ ev, plata }: { ev: TicketEvent; plata?:
         <footer className="xm-foot">
           <div className="xm-foot-row">
             <span>
-              {cap(fmtDay(ev.startsAt))} · {start} - {end}
+              {cap(fmtDay(ev.startsAt))} · start {start}
             </span>
             <span>
               <Venue event={ev} />

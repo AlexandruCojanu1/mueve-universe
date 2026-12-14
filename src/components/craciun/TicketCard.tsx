@@ -25,7 +25,7 @@ export default async function TicketCard({
         <div>
           <div className="xm-tk-ev">{event.title} {event.subtitle}</div>
           <div className="xm-tk-when">
-            {dm(event.startsAt)} · {hm(event.startsAt)} - {hm(event.endsAt)}
+            {dm(event.startsAt)} · start {hm(event.startsAt)}
           </div>
         </div>
         <div className="xm-tk-n">
