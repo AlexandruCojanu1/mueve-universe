@@ -1,8 +1,8 @@
 "use client";
 import { useState } from "react";
 import { useRouter } from "next/navigation";
-import type { AdminTicket, EventState, EventStats, TicketEvent } from "@/contract/event";
-import { saveSalesState } from "@/data/gate";
+import type { AdminTicket, EventState, EventStats, GiveawayState, GiveawayWinner, TicketEvent } from "@/contract/event";
+import { drawGiveaway, saveSalesState } from "@/data/gate";
 
 const TZ = "Europe/Bucharest";
 const lei = (b: number) => (b / 100).toLocaleString("ro-RO", { maximumFractionDigits: 2 });
@@ -22,12 +22,14 @@ export default function TicketsBoard({
   stats,
   tickets,
   q,
+  giveaway,
 }: {
   event: TicketEvent;
   state: EventState;
   stats: EventStats;
   tickets: AdminTicket[];
   q: string;
+  giveaway: GiveawayState;
 }) {
   const router = useRouter();
   const [sales, setSales] = useState(state.sales);
@@ -48,6 +50,24 @@ export default function TicketsBoard({
       setSaved(err instanceof Error ? err.message : "Nu am putut salva.");
     } finally {
       setSaving(false);
+    }
+  }
+
+  const [drawing, setDrawing] = useState(false);
+  const [winner, setWinner] = useState<GiveawayWinner | "empty" | null>(null);
+  const [drawErr, setDrawErr] = useState<string | null>(null);
+
+  async function draw() {
+    setDrawing(true);
+    setDrawErr(null);
+    try {
+      const r = await drawGiveaway();
+      setWinner(r.status === "ok" ? r.winner : "empty");
+      router.refresh();
+    } catch (err) {
+      setDrawErr(err instanceof Error ? err.message : "Nu am putut extrage.");
+    } finally {
+      setDrawing(false);
     }
   }
 
@@ -113,6 +133,41 @@ export default function TicketsBoard({
           <div className="dash-card-value">{stats.sold}</div>
           <div className="dash-card-meta">{lei(revenue)} lei · {stats.used} intrați</div>
         </div>
+      </section>
+
+      <section className="dash-card tk-give">
+        <div className="dash-card-label">Giveaway</div>
+        <p className="tk-give-note">
+          Extrage la întâmplare un bilet scanat la poartă, deci doar oameni care sunt pe patinoar. Fiecare apăsare dă încă un
+          câștigător, fără repetări. În extragere acum: <strong>{giveaway.eligible}</strong>{" "}
+          {giveaway.eligible === 1 ? "bilet" : "bilete"}.
+        </p>
+        <button type="button" className="tk-btn tk-give-btn" onClick={draw} disabled={drawing}>
+          {drawing ? "Se extrage…" : giveaway.winners.length ? "Extrage încă un câștigător" : "Extrage câștigătorul"}
+        </button>
+        {drawErr ? <p className="tk-give-err" role="alert">{drawErr}</p> : null}
+        {winner === "empty" ? (
+          <p className="tk-give-err" role="status">
+            Nu mai e niciun bilet în extragere. Intră în ea doar biletele scanate la poartă care n-au câștigat deja.
+          </p>
+        ) : winner ? (
+          <div className="tk-give-win" role="status">
+            <div className="tk-give-code">{winner.code}</div>
+            <div className="tk-give-who">
+              {winner.buyerName} · biletul {winner.seq} din {winner.of}
+            </div>
+            <div className="tk-give-hint">Câștigă cine arată biletul cu codul ăsta.</div>
+          </div>
+        ) : null}
+        {giveaway.winners.length ? (
+          <ol className="tk-give-list">
+            {giveaway.winners.map((w) => (
+              <li key={w.code}>
+                <span className="tk-code">{w.code}</span> {w.buyerName} · biletul {w.seq} din {w.of} · {dt(w.wonAt)}
+              </li>
+            ))}
+          </ol>
+        ) : null}
       </section>
 
       <section className="dash-card">

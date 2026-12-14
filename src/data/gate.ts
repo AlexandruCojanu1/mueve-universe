@@ -1,4 +1,4 @@
-import { ScanResultSchema, type EventState, type ScanResult } from "@/contract/event";
+import { DrawResultSchema, ScanResultSchema, type DrawResult, type EventState, type ScanResult } from "@/contract/event";
 
 /** Poarta: trimite ce a citit camera (sau codul scris) și primește verdictul. */
 export async function scanTicket(raw: string): Promise<ScanResult> {
@@ -20,4 +20,15 @@ export async function saveSalesState(state: EventState): Promise<void> {
     body: JSON.stringify(state),
   });
   if (!res.ok) throw new Error("Nu am putut salva. Încearcă din nou.");
+}
+
+/** Admin: extrage câștigătorul la giveaway. */
+export async function drawGiveaway(): Promise<DrawResult> {
+  const res = await fetch("/api/admin/tickets/giveaway", {
+    method: "POST",
+    headers: { "content-type": "application/json" },
+    body: "{}",
+  });
+  if (!res.ok) throw new Error("Nu am putut extrage. Încearcă din nou.");
+  return DrawResultSchema.parse(await res.json());
 }

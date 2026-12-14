@@ -1,6 +1,6 @@
 import Link from "next/link";
 import { getTicketEvent } from "@/data/event";
-import { getEventState, getEventStats, listTickets } from "@/data/tickets";
+import { getEventState, getEventStats, getGiveaway, listTickets } from "@/data/tickets";
 import TicketsBoard from "@/components/admin/TicketsBoard";
 import "./bilete.css";
 
@@ -8,7 +8,13 @@ export const dynamic = "force-dynamic";
 
 export default async function AdminTicketsPage({ searchParams }: { searchParams: Promise<{ q?: string }> }) {
   const { q = "" } = await searchParams;
-  const [event, state, stats, tickets] = await Promise.all([getTicketEvent(), getEventState(), getEventStats(), listTickets(q)]);
+  const [event, state, stats, tickets, giveaway] = await Promise.all([
+    getTicketEvent(),
+    getEventState(),
+    getEventStats(),
+    listTickets(q),
+    getGiveaway(),
+  ]);
   return (
     <>
       <header className="dash-page-head">
@@ -20,7 +26,7 @@ export default async function AdminTicketsPage({ searchParams }: { searchParams:
           <Link href="/admin/bilete/email">Emailul cu biletele</Link>
         </p>
       </header>
-      <TicketsBoard event={event} state={state} stats={stats} tickets={tickets} q={q} />
+      <TicketsBoard event={event} state={state} stats={stats} tickets={tickets} q={q} giveaway={giveaway} />
     </>
   );
 }

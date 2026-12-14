@@ -1,13 +1,14 @@
 import crypto from "node:crypto";
 import type Stripe from "stripe";
 import { z } from "zod";
-import { and, asc, desc, eq, ilike, isNull, or, sql } from "drizzle-orm";
+import { and, asc, desc, eq, ilike, isNotNull, isNull, or, sql } from "drizzle-orm";
 import { db } from "@/db";
 import { appSettings, eventTickets } from "@/db/schema";
 import {
   AdminTicketSchema,
   EventSchema,
   EventStateSchema,
+  GiveawayWinnerSchema,
   ScanResultSchema,
   TicketOrderSchema,
   TicketOrderViewSchema,
@@ -16,7 +17,9 @@ import {
   tokenFromScan,
   wavesForSold,
   type AdminTicket,
+  type DrawResult,
   type EventState,
+  type GiveawayState,
   type EventStats,
   type OrderLookup,
   type ScanResult,
@@ -411,4 +414,56 @@ export async function createTicketCheckout(
   }
   if (!session.url) return { ok: false, status: 502, error: "Nu am putut deschide plata. Încearcă din nou." };
   return { ok: true, url: session.url };
+}
+
+// ── Giveaway ──
+
+function toWinner(r: Row) {
+  return GiveawayWinnerSchema.parse({
+    code: r.code,
+    buyerName: r.buyerName,
+    seq: r.seq,
+    of: r.ofCount,
+    wonAt: (r.wonAt ?? new Date()).toISOString(),
+  });
+}
+
+export async function getGiveaway(): Promise<GiveawayState> {
+  const [[c], won] = await Promise.all([
+    db
+      .select({ n: sql<number>`count(*)::int` })
+      .from(eventTickets)
+      .where(
+        and(eq(eventTickets.eventSlug, EVENT_SLUG), isNotNull(eventTickets.usedAt), isNull(eventTickets.wonAt)),
+      ),
+    db
+      .select()
+      .from(eventTickets)
+      .where(and(eq(eventTickets.eventSlug, EVENT_SLUG), isNotNull(eventTickets.wonAt)))
+      .orderBy(desc(eventTickets.wonAt)),
+  ]);
+  return { eligible: c?.n ?? 0, winners: won.map(toWinner) };
+}
+
+/**
+ * Extrage la întâmplare un bilet intrat la poartă care n-a mai câștigat. Extragerile trec una câte una
+ * (blocare în baza de date), deci două apăsări deodată dau doi oameni diferiți.
+ */
+export async function drawWinner(): Promise<DrawResult> {
+  return db.transaction(async (tx) => {
+    await tx.execute(sql`select pg_advisory_xact_lock(hashtext(${`giveaway:${EVENT_SLUG}`}))`);
+    const [pick] = await tx
+      .select({ id: eventTickets.id })
+      .from(eventTickets)
+      .where(and(eq(eventTickets.eventSlug, EVENT_SLUG), isNotNull(eventTickets.usedAt), isNull(eventTickets.wonAt)))
+      .orderBy(sql`random()`)
+      .limit(1);
+    if (!pick) return { status: "empty" } as const;
+    const [won] = await tx
+      .update(eventTickets)
+      .set({ wonAt: new Date() })
+      .where(eq(eventTickets.id, pick.id))
+      .returning();
+    return { status: "ok", winner: toWinner(won) } as const;
+  });
 }

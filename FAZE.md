@@ -13,4 +13,4 @@ După plată: /petrecere-de-craciun/bilete?s=<sesiunea Stripe> arată biletele; 
 Poarta: /petrecere-de-craciun/poarta, doar conturi admin. Admin: /admin/bilete.
 Mail: pleacă doar dacă EMAIL_SERVER și EMAIL_FROM sunt setate (pe prod sunt goale la 14-12).
 Sărite la cererea lui Alexandru („hai mai repede”, „baga live”): agenții porții de revizie (reguli, piață, ui, pentest) și /security-review. Verificările de securitate de mai sus le-am făcut eu.
-Locul: Patinoar VIVO, Constanța (14-12). De completat: ora giveaway-ului.
+Locul: Patinoar VIVO, Constanța (14-12). Giveaway: buton în /admin/bilete, extrage la întâmplare un bilet scanat la poartă, fără repetări (migrarea 0016, test cu 5 apăsări deodată). Ora rămâne „În timpul serii”.

@@ -443,6 +443,7 @@ export const eventTickets = pgTable(
     usedAt: timestamp("used_at"),
     usedBy: uuid("used_by"),
     emailedAt: timestamp("emailed_at"),
+    wonAt: timestamp("won_at"), // câștigător la giveaway (extras din /admin/bilete)
     createdAt: timestamp("created_at").defaultNow().notNull(),
   },
   (t) => [

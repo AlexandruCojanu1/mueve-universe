@@ -226,3 +226,22 @@ describe("plata", () => {
     assert.ok(!noStripe.ok && noStripe.status === 503);
   });
 });
+
+describe("giveaway", () => {
+  test("doar dintre cei intrați, fără repetări, și 5 apăsări deodată pe 3 bilete intrate", async () => {
+    await reset();
+    const o = await T.fulfilTickets(input("cs_test_giveAAAAAAAAAA", 5));
+    assert.equal((await T.drawWinner()).status, "empty", "nimeni intrat încă");
+    for (const t of o.tickets.slice(0, 3)) await T.scanTicket(t.code, null);
+    assert.equal((await T.getGiveaway()).eligible, 3);
+    const res = await Promise.all([1, 2, 3, 4, 5].map(() => T.drawWinner()));
+    const ok = res.filter((r) => r.status === "ok");
+    assert.equal(ok.length, 3);
+    assert.equal(new Set(ok.map((r) => (r.status === "ok" ? r.winner.code : ""))).size, 3);
+    const entered = new Set(o.tickets.slice(0, 3).map((t) => t.code));
+    assert.ok(ok.every((r) => r.status === "ok" && entered.has(r.winner.code)));
+    const g = await T.getGiveaway();
+    assert.equal(g.eligible, 0);
+    assert.equal(g.winners.length, 3);
+  });
+});

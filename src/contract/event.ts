@@ -165,6 +165,29 @@ export function tokenFromScan(raw: string): { token?: string; code?: string } {
   return {};
 }
 
+/** Giveaway: se extrage din admin, doar dintre biletele scanate la poartă, fără repetări. */
+export const GiveawayWinnerSchema = z.object({
+  code: z.string().min(1),
+  buyerName: z.string().min(1),
+  seq: z.number().int().min(1),
+  of: z.number().int().min(1),
+  wonAt: z.iso.datetime(),
+});
+export type GiveawayWinner = z.infer<typeof GiveawayWinnerSchema>;
+
+export const GiveawayStateSchema = z.object({
+  /** bilete intrate care n-au câștigat încă */
+  eligible: z.number().int().min(0),
+  winners: z.array(GiveawayWinnerSchema),
+});
+export type GiveawayState = z.infer<typeof GiveawayStateSchema>;
+
+export const DrawResultSchema = z.discriminatedUnion("status", [
+  z.object({ status: z.literal("ok"), winner: GiveawayWinnerSchema }),
+  z.object({ status: z.literal("empty") }),
+]);
+export type DrawResult = z.infer<typeof DrawResultSchema>;
+
 /** Ce vede cumpărătorul când revine de la plată: biletele, plata încă în lucru, sau link greșit. */
 export const OrderLookupSchema = z.discriminatedUnion("status", [
   z.object({ status: z.literal("ready"), order: TicketOrderViewSchema }),

@@ -1,7 +1,16 @@
-import type { AdminTicket, EventState, EventStats, OrderLookup, Ticket, TicketOrderView } from "@/contract/event";
+import type {
+  AdminTicket,
+  EventState,
+  EventStats,
+  GiveawayState,
+  OrderLookup,
+  Ticket,
+  TicketOrderView,
+} from "@/contract/event";
 import { FIXTURE_ORDERS } from "@/fixtures/tickets";
 import {
   getEventStats as stats,
+  getGiveaway as giveaway,
   getOrder,
   getSalesState,
   getTicketByToken,
@@ -26,6 +35,10 @@ export async function listTickets(q?: string): Promise<AdminTicket[]> {
 
 export async function getEventStats(): Promise<EventStats> {
   return stats();
+}
+
+export async function getGiveaway(): Promise<GiveawayState> {
+  return giveaway();
 }
 
 export async function getEventState(): Promise<EventState> {

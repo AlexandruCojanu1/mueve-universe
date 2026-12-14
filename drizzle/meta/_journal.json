@@ -113,6 +113,13 @@
       "when": 1797292800000,
       "tag": "0015_event_tickets",
       "breakpoints": true
+    },
+    {
+      "idx": 16,
+      "version": "7",
+      "when": 1797296400000,
+      "tag": "0016_event_tickets_giveaway",
+      "breakpoints": true
     }
   ]
 }
