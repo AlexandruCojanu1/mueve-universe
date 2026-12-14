@@ -1,0 +1,38 @@
+/* /admin/bilete */
+.tk-admin { display: grid; grid-template-columns: minmax(0, 1fr); gap: 1rem; }
+.tk-row { display: flex; flex-wrap: wrap; gap: 1rem 2rem; align-items: flex-start; }
+.tk-seg { border: 0; min-width: 0; max-width: 100%; display: flex; flex-wrap: wrap; gap: .4rem; margin-top: .6rem; }
+.tk-seg legend { font-size: .75rem; opacity: .7; margin-bottom: .4rem; width: 100%; }
+.tk-seg label {
+  display: inline-flex; align-items: center; gap: .4rem; padding: .5rem .85rem; border-radius: 999px;
+  border: 1px solid rgba(255,255,255,.18); cursor: pointer; font-size: .88rem;
+}
+.tk-seg label[data-on] { background: var(--sun); color: #050816; border-color: var(--sun); font-weight: 700; }
+.tk-seg input { position: absolute; opacity: 0; pointer-events: none; }
+.tk-seg label:has(input:focus-visible) { outline: 2px solid var(--sun); outline-offset: 2px; }
+.tk-save { margin-top: 1rem; align-items: center; font-size: .85rem; }
+.tk-btn {
+  background: var(--sun); color: #050816; border: 0; border-radius: 999px; padding: .55rem 1.2rem;
+  font-weight: 800; cursor: pointer; font-size: .85rem;
+}
+.tk-btn:disabled { opacity: .4; cursor: not-allowed; }
+.tk-stats { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 1rem; }
+.tk-stats > * { min-width: 0; }
+@media (max-width: 700px) { .tk-stats { grid-template-columns: repeat(2, minmax(0, 1fr)); } }
+.tk-listhead { justify-content: space-between; align-items: center; margin-bottom: .8rem; }
+.tk-search { display: flex; gap: .4rem; max-width: 100%; }
+.tk-search input {
+  background: rgba(255,255,255,.06); border: 1px solid rgba(255,255,255,.18); color: inherit;
+  border-radius: 999px; padding: .5rem .9rem; width: 14rem; min-width: 0; flex: 1 1 auto; font-size: .88rem;
+}
+.tk-code { font-family: ui-monospace, monospace; letter-spacing: .05em; }
+.tk-used { color: #7ee0a1; }
+.tk-free { opacity: .6; }
+.tk-empty { opacity: .75; padding: 1rem 0; }
+.tk-mail { width: 100%; max-width: 640px; height: 1500px; border: 0; border-radius: 16px; background: #c40000; }
+.tk-now { display: grid; gap: .25rem; margin-top: .6rem; }
+.tk-now-label { font-size: .75rem; opacity: .7; }
+.tk-now-value { font-weight: 800; font-size: 1.05rem; }
+.tk-now-note { font-size: .8rem; opacity: .65; }
+.dash-card-value small { font-size: .55em; opacity: .6; }
+.tk-link { background: none; border: 0; color: var(--sun); cursor: pointer; font: inherit; font-size: .85rem; padding: 0; text-decoration: underline; white-space: nowrap; }

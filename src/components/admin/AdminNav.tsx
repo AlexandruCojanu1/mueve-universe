@@ -12,6 +12,7 @@ const links = [
   { href: "/admin/activity", label: "Activitate" },
   { href: "/admin/billing", label: "Plăți" },
   { href: "/admin/orders", label: "Comenzi" },
+  { href: "/admin/bilete", label: "Bilete" },
   { href: "/admin/theme", label: "Temă" },
   { href: "/dashboard", label: "Contul meu" },
   { href: "/", label: "Vezi site" },

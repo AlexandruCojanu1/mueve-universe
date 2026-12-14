@@ -1,0 +1,370 @@
+/* /petrecere-de-craciun: landing de bilete „Petrecere de Crăciun la patinoar”.
+   Totul e sub .xm ca să nu atingă restul site-ului. */
+
+.xm {
+  --xm-red: #c40000;
+  --xm-red-2: #d23a3a;
+  --xm-red-dark: #8e0000;
+  --xm-yellow: #fff200;
+  --xm-ink: #3a1d1d;
+  --xm-light: #e8f0fa;
+  --xm-line: #d6e2f0;
+  font-family: var(--xm-sans), "Poppins", system-ui, sans-serif;
+  color: var(--xm-ink);
+  background: var(--xm-light);
+  cursor: auto;
+  -webkit-font-smoothing: antialiased;
+}
+.xm :is(h1, h2, h3) { font-family: var(--xm-sans), "Poppins", system-ui, sans-serif; }
+.xm a,
+.xm button { cursor: pointer; }
+.xm button:disabled { cursor: not-allowed; }
+.xm :focus-visible { outline: 3px solid var(--xm-yellow); outline-offset: 3px; border-radius: 6px; }
+.xm-light :focus-visible { outline-color: var(--xm-red); }
+
+.xm-sec {
+  position: relative;
+  min-height: 100svh;
+  display: flex;
+  flex-direction: column;
+  justify-content: center;
+  padding: 6rem 1.5rem;
+  overflow: hidden;
+  scroll-margin-top: 0;
+}
+/* secțiunile cu conținut nu mai umplu tot ecranul (gol mare la 1440) */
+#include, #program, #bilete { min-height: auto; padding-top: clamp(5rem, 9vw, 8.5rem); padding-bottom: clamp(5rem, 9vw, 8.5rem); }
+.xm-red { background: var(--xm-red); color: #fff; }
+.xm-light { background: var(--xm-light); color: var(--xm-ink); }
+.xm-wrap { width: 100%; max-width: 1060px; margin: 0 auto; position: relative; z-index: 1; }
+
+/* apariție la scroll (doar cu JS, doar fără reduced-motion) */
+@media (prefers-reduced-motion: no-preference) {
+  .xm[data-ready] [data-reveal] { opacity: 0; transform: translateY(28px); transition: opacity .7s ease, transform .7s cubic-bezier(.2,.7,.2,1); }
+  .xm[data-ready] [data-reveal].is-in { opacity: 1; transform: none; }
+}
+
+/* zăpadă + steluțe */
+.xm-snow { position: absolute; inset: 0; pointer-events: none; }
+.xm-snow i { position: absolute; border-radius: 50%; background: #fff; }
+.xm-sparkle { position: absolute; width: 26px; height: 26px; fill: #fff; pointer-events: none; z-index: 1; }
+.xm-sparkle.s1 { left: 18%; top: 14%; fill: #f2a23a; width: 34px; height: 34px; }
+.xm-sparkle.s2 { right: 18%; top: 12%; fill: #fff; }
+.xm-sparkle.s3 { left: 22%; bottom: 30%; fill: #ff7a7a; width: 20px; height: 20px; }
+.xm-sparkle.s4 { right: 20%; bottom: 34%; fill: var(--xm-yellow); width: 20px; height: 20px; }
+.xm-sparkle.s5 { left: 8%; top: 22%; fill: var(--xm-yellow); width: 38px; height: 38px; }
+.xm-sparkle.s6 { right: 10%; top: 62%; fill: #ff9a9a; width: 28px; height: 28px; }
+
+/* butoane */
+.xm-btn {
+  display: inline-flex; align-items: center; justify-content: center; gap: .7rem;
+  background: var(--xm-yellow); color: var(--xm-red);
+  font-weight: 900; text-transform: uppercase; letter-spacing: .01em;
+  border: 0; border-radius: 999px; padding: 1.05rem 2.4rem; font-size: 1.35rem; line-height: 1;
+  box-shadow: 0 6px 0 var(--xm-red-dark);
+  text-decoration: none; font-family: inherit;
+  transition: transform .15s ease, box-shadow .15s ease;
+}
+.xm-btn:hover:not(:disabled) { transform: translateY(-2px); box-shadow: 0 8px 0 var(--xm-red-dark); }
+.xm-btn:active:not(:disabled) { transform: translateY(4px); box-shadow: 0 2px 0 var(--xm-red-dark); }
+.xm-btn:disabled { background: #f3d6d6; color: #9b5a5a; box-shadow: none; }
+.xm-btn-block { width: 100%; }
+
+/* ── 1. hero ── */
+.xm-hero { justify-content: flex-start; padding-top: 1.6rem; padding-bottom: 2rem; text-align: center; }
+.xm-top {
+  position: relative; z-index: 2; width: 100%; max-width: 1100px; margin: 0 auto;
+  display: flex; align-items: center; justify-content: space-between; gap: 1rem;
+}
+.xm-when {
+  display: inline-flex; align-items: center; gap: .55rem;
+  color: var(--xm-yellow); font-weight: 800; font-size: .95rem; text-transform: uppercase; letter-spacing: .01em;
+}
+.xm-when svg { width: 20px; height: 20px; flex: none; }
+.xm-nav { display: flex; gap: 1.6rem; }
+.xm-nav a { color: #fff; font-weight: 600; font-size: 1rem; text-decoration: none; }
+.xm-nav a:hover { color: var(--xm-yellow); }
+
+.xm-hero-title { position: relative; z-index: 2; margin: 1rem 0 0; line-height: 1; }
+.xm-hero-big {
+  display: block; color: var(--xm-yellow); font-weight: 900; text-transform: uppercase;
+  font-size: clamp(2.3rem, 5vw, 4.5rem); letter-spacing: -.01em;
+}
+.xm .xm-hero-script {
+  display: block; color: #fff; font-family: var(--xm-script), "Pacifico", cursive; font-weight: 400;
+  font-size: clamp(2.4rem, 5.6vw, 4.6rem); margin-top: .1em; line-height: 1.25;
+}
+
+.xm-hero-stage {
+  position: relative; z-index: 1; width: 100%; max-width: 1100px; margin: 0 auto;
+  flex: 1; display: flex; align-items: center; justify-content: center; min-height: 300px;
+}
+.xm-penguin { width: min(360px, 62vw); height: auto; transform-origin: 50% 90%; }
+@media (prefers-reduced-motion: no-preference) {
+  .xm-penguin { animation: xm-glide 3.6s ease-in-out infinite; }
+}
+@keyframes xm-glide {
+  0%, 100% { transform: translateX(-10px) rotate(-3deg); }
+  50% { transform: translateX(10px) rotate(3deg); }
+}
+.xm-tag {
+  position: absolute; top: 4%; z-index: 2; white-space: pre-line; text-align: left;
+  background: var(--xm-yellow); color: var(--xm-red); font-weight: 800; line-height: 1.15;
+  font-size: clamp(1rem, 1.9vw, 1.5rem); padding: .45rem .8rem; border-radius: 12px;
+}
+.xm-tag-l { left: 0; transform: rotate(-3deg); }
+.xm-tag-r { right: 0; transform: rotate(3deg); text-align: right; }
+.xm-more {
+  position: absolute; right: 0; bottom: 8%; z-index: 2; text-align: right;
+  color: var(--xm-yellow); text-decoration: none; font-family: var(--xm-script), cursive;
+  font-size: 1.35rem; line-height: 1.15; display: inline-block; padding-right: 2.2rem;
+}
+.xm-more svg { position: absolute; right: 0; bottom: -.4rem; width: 30px; height: 30px; transition: transform .25s cubic-bezier(.2,.7,.2,1); }
+.xm-more:hover svg { transform: translate(4px, 4px); }
+.xm-btn-hero { position: relative; z-index: 2; align-self: center; min-width: min(400px, 100%); margin-top: .5rem; }
+
+/* titluri de secțiune */
+.xm-eyebrow { font-weight: 800; font-size: .82rem; letter-spacing: .14em; text-transform: uppercase; color: var(--xm-red); }
+.xm-red .xm-eyebrow { color: var(--xm-yellow); }
+.xm-eyebrow-sm { margin-top: 1.4rem; font-size: .74rem; }
+.xm-h2 {
+  font-weight: 900; color: var(--xm-red); line-height: 1.02; letter-spacing: -.02em;
+  font-size: clamp(2.2rem, 5vw, 3.8rem); margin: .5rem 0 2.2rem;
+}
+.xm-red .xm-h2 { color: #fff; }
+.xm-lead { font-size: 1rem; margin: -1.2rem 0 1rem; }
+
+/* ── 2. ce include ── */
+.xm-cards { list-style: none; display: grid; grid-template-columns: repeat(5, 1fr); gap: .75rem; }
+.xm-card {
+  background: #fff; border-radius: 18px; padding: 1.15rem 1.05rem 1.3rem;
+  box-shadow: 0 2px 0 var(--xm-line); display: flex; flex-direction: column;
+}
+.xm-card-ico {
+  width: 42px; height: 42px; border-radius: 12px; background: var(--xm-yellow); color: var(--xm-red);
+  display: grid; place-items: center; margin-bottom: 1.6rem;
+}
+.xm-card h3 { color: var(--xm-red); font-weight: 800; font-size: 1.08rem; line-height: 1.15; margin-bottom: .25rem; }
+.xm-card p { font-size: .9rem; line-height: 1.4; }
+
+/* ── 3. program ── */
+.xm-prog { list-style: none; display: grid; grid-template-columns: repeat(4, 1fr); gap: 1.4rem; }
+.xm-prog li { border-top: 2px dashed var(--xm-yellow); padding-top: 1rem; }
+.xm-prog-time { color: var(--xm-yellow); font-weight: 900; font-size: clamp(1.6rem, 2.6vw, 2.1rem); line-height: 1.1; margin-bottom: .7rem; }
+.xm-prog h3 { font-weight: 800; font-size: 1rem; margin-bottom: .15rem; }
+.xm-prog p { font-size: .86rem; line-height: 1.4; opacity: .95; }
+
+/* ── 4. bilete ── */
+.xm-tickets { display: grid; grid-template-columns: 1.15fr 1fr; gap: 2.4rem; align-items: center; }
+.xm-waves { list-style: none; display: grid; grid-template-columns: repeat(3, 1fr); gap: .6rem; }
+.xm-wave {
+  background: #fff; border: 2px solid var(--xm-line); border-radius: 14px; padding: .8rem .95rem;
+  display: flex; flex-direction: column; gap: .15rem;
+}
+.xm-wave-name, .xm-wave-state { font-size: .7rem; font-weight: 800; letter-spacing: .12em; text-transform: uppercase; color: #5a3a3a; }
+.xm-wave strong { color: var(--xm-red); font-weight: 900; font-size: 1.5rem; line-height: 1.05; }
+.xm-wave[data-status="current"] { background: var(--xm-red); border-color: var(--xm-red); }
+.xm-wave[data-status="current"] strong { color: #fff; }
+.xm-wave[data-status="current"] .xm-wave-name,
+.xm-wave[data-status="current"] .xm-wave-state { color: var(--xm-yellow); }
+.xm-wave[data-status="past"] { opacity: .55; }
+.xm-wave[data-status="past"] strong { text-decoration: line-through; text-decoration-thickness: 3px; }
+.xm-chips { list-style: none; display: flex; flex-wrap: wrap; gap: .45rem; margin-top: .6rem; }
+.xm-chips li {
+  display: inline-flex; align-items: center; gap: .4rem; background: #fff; border: 2px solid var(--xm-line);
+  border-radius: 999px; padding: .38rem .8rem; font-weight: 600; font-size: .86rem;
+}
+.xm-chips svg { color: var(--xm-red); }
+
+.xm-ticket {
+  position: relative; background: var(--xm-red); color: #fff; border-radius: 22px; padding: 1.5rem 1.5rem 1.2rem;
+}
+/* crestăturile de bilet */
+.xm-ticket::before, .xm-ticket::after {
+  content: ""; position: absolute; top: 50%; width: 20px; height: 20px; margin-top: -10px;
+  border-radius: 50%; background: var(--xm-light);
+}
+.xm-ticket::before { left: -10px; }
+.xm-ticket::after { right: -10px; }
+.xm-ticket-top { display: flex; justify-content: space-between; align-items: flex-start; gap: 1rem; }
+.xm-ticket-name { color: var(--xm-yellow); font-weight: 900; text-transform: uppercase; font-size: 1.3rem; line-height: 1.1; }
+.xm-ticket-sub { font-size: .9rem; margin-top: .3rem; }
+.xm-ticket-price { font-weight: 900; font-size: 1.7rem; line-height: 1; white-space: nowrap; }
+.xm-ticket-price small { font-size: .85rem; font-weight: 800; }
+.xm-ticket-row { display: flex; justify-content: space-between; align-items: flex-end; margin: 1.3rem 0 1.2rem; gap: 1rem; }
+.xm-stepper { display: inline-flex; align-items: center; gap: .3rem; background: var(--xm-red-dark); border-radius: 999px; padding: .3rem; }
+.xm-stepper button {
+  width: 46px; height: 46px; border-radius: 50%; border: 0; background: var(--xm-yellow); color: var(--xm-red);
+  display: grid; place-items: center;
+}
+.xm-stepper button:disabled { color: rgba(196, 0, 0, .3); }
+.xm-stepper output { min-width: 2.2rem; text-align: center; font-weight: 800; font-size: 1.15rem; }
+.xm-ticket-total { text-align: right; }
+.xm-ticket-total span { display: block; font-size: .72rem; font-weight: 800; letter-spacing: .12em; text-transform: uppercase; }
+.xm-ticket-total strong { color: var(--xm-yellow); font-weight: 900; font-size: 2rem; line-height: 1; }
+.xm-ticket-max { font-size: .8rem; margin: -.6rem 0 .8rem; color: #ffe0e0; }
+.xm-ticket .xm-btn { font-size: 1.25rem; padding: 1.05rem 1rem; box-shadow: 0 5px 0 var(--xm-red-dark); }
+.xm-ticket-msg {
+  margin-top: .9rem; background: var(--xm-red-dark); border-radius: 12px; padding: .6rem .8rem; font-size: .85rem; font-weight: 600;
+}
+.xm-ticket-err { background: #fff; color: var(--xm-red); }
+
+/* mesaj la întoarcerea din plată */
+.xm-pay {
+  position: fixed; left: 50%; top: 1rem; transform: translateX(-50%); z-index: 30;
+  width: min(560px, calc(100% - 2rem)); display: flex; gap: 1rem; align-items: flex-start;
+  background: #fff; color: var(--xm-ink); border-radius: 16px; padding: 1rem 1.1rem;
+  box-shadow: 0 6px 0 var(--xm-red-dark), 0 18px 40px rgba(0,0,0,.25);
+}
+.xm-pay > div { flex: 1; }
+.xm-pay strong { display: block; color: var(--xm-red); font-weight: 900; font-size: 1.15rem; }
+.xm-pay p { font-size: .9rem; margin-top: .15rem; }
+.xm-pay button { background: none; border: 0; color: var(--xm-ink); padding: .2rem; }
+.xm-ticket-legal { margin-top: .95rem; font-size: .78rem; line-height: 1.45; color: #ffe3e3; text-align: center; }
+.xm-ticket-legal a { color: var(--xm-yellow); font-weight: 700; text-decoration: underline; text-underline-offset: 2px; }
+.xm-ticket-closed { margin: 1rem 0 1.1rem; font-size: 1rem; }
+
+/* ── 5. final ── */
+.xm-final { text-align: center; padding-bottom: 1.4rem; justify-content: space-between; }
+.xm-final-inner { flex: 1; display: flex; flex-direction: column; align-items: center; justify-content: center; position: relative; z-index: 1; }
+.xm-final-title {
+  color: var(--xm-yellow); font-weight: 900; text-transform: uppercase; line-height: 1.02;
+  font-size: clamp(2.1rem, 4.6vw, 4.1rem); max-width: 22ch; letter-spacing: -.01em; text-wrap: balance;
+}
+.xm-penguin-sm { width: 120px; height: auto; margin-bottom: 1rem; }
+.xm-final-script { font-family: var(--xm-script), cursive; font-size: clamp(1.9rem, 3.8vw, 3rem); margin: .4rem 0 1.6rem; }
+.xm-count-label { font-weight: 800; font-size: .82rem; letter-spacing: .1em; text-transform: uppercase; margin-bottom: .7rem; }
+.xm-count-row { display: flex; gap: .55rem; justify-content: center; }
+.xm-count-cell { background: var(--xm-red-dark); border-radius: 12px; width: 66px; padding: .55rem 0 .45rem; }
+.xm-count-cell strong { display: block; color: var(--xm-yellow); font-weight: 900; font-size: 1.7rem; line-height: 1.1; font-variant-numeric: tabular-nums; }
+.xm-count-cell span { font-size: .66rem; font-weight: 800; letter-spacing: .1em; text-transform: uppercase; }
+.xm-count-msg { font-weight: 800; font-size: 1.15rem; background: var(--xm-red-dark); padding: .8rem 1.2rem; border-radius: 14px; }
+
+.xm-foot { position: relative; z-index: 1; width: 100%; max-width: 1100px; margin: 2.5rem auto 0; font-size: .85rem; }
+.xm-foot-row {
+  border-top: 2px dashed var(--xm-yellow); padding-top: .8rem;
+  display: flex; justify-content: space-between; gap: 1rem; font-weight: 600;
+}
+.xm-foot a { color: #fff; text-decoration: none; }
+.xm-foot a:hover { color: var(--xm-yellow); text-decoration: underline; }
+.xm-foot-legal { margin-top: .9rem; font-size: .74rem; color: #ffd3d3; line-height: 1.6; }
+.xm-foot-legal p + p { display: flex; flex-wrap: wrap; gap: .2rem 1.1rem; justify-content: center; margin-top: .2rem; }
+.xm-foot-legal a { color: #ffd3d3; text-decoration: underline; text-underline-offset: 2px; }
+
+/* text de completat: vizibil ca să nu plece așa live */
+.xm-placeholder { font-weight: 800; text-transform: uppercase; }
+
+/* puncte de navigare */
+.xm-dots {
+  position: fixed; right: 14px; top: 50%; transform: translateY(-50%); z-index: 20;
+  display: flex; flex-direction: column; gap: 10px;
+}
+.xm-dots a { width: 10px; height: 10px; border-radius: 999px; border: 2px solid #fff; background: #fff; box-shadow: 0 0 0 1px rgba(0,0,0,.18); transition: height .25s ease, background .25s ease; }
+.xm-dots a:hover { height: 22px; }
+.xm-dots[data-tone="light"] a { border-color: var(--xm-red); background: transparent; }
+.xm-dots a[aria-current] { height: 22px; background: var(--xm-yellow); border-color: var(--xm-yellow); }
+.xm-dots[data-tone="light"] a[aria-current] { border-color: var(--xm-red); }
+
+/* ── tabletă ── */
+@media (max-width: 1000px) {
+  .xm-cards { grid-template-columns: repeat(3, 1fr); }
+  .xm-prog { grid-template-columns: repeat(2, 1fr); row-gap: 2rem; }
+  .xm-tickets { grid-template-columns: 1fr; }
+}
+
+/* ── telefon ── */
+@media (max-width: 640px) {
+  .xm-sec { padding: 4.5rem 1.15rem; min-height: auto; }
+  .xm-hero, .xm-final { min-height: 100svh; }
+  .xm-hero { padding-top: 1rem; padding-bottom: 1.4rem; }
+  .xm-top { justify-content: center; }
+  .xm-nav { display: none; }
+  .xm-when { font-size: .78rem; }
+  .xm-hero-title { margin-top: .9rem; }
+  .xm-hero-stage { min-height: 0; flex-direction: column; justify-content: space-evenly; padding: 1rem 0 .4rem; }
+  .xm-tag { position: static; display: inline-block; font-size: 1rem; }
+  .xm-tag-l { align-self: flex-start; }
+  .xm-tag-r { align-self: flex-end; order: 3; margin-top: -1.2rem; }
+  .xm-penguin { width: min(280px, 72vw); order: 2; }
+  .xm-more { display: none; }
+  .xm-sparkle.s1 { left: 4%; top: 30%; }
+  .xm-sparkle.s2 { right: 6%; top: 24%; }
+  .xm-btn { font-size: 1.15rem; padding: 1rem 1.4rem; }
+  .xm-btn-hero { width: 100%; }
+  .xm-cards { grid-template-columns: 1fr 1fr; }
+  .xm-card:last-child { grid-column: 1 / -1; }
+  .xm-card-ico { margin-bottom: 1rem; }
+  .xm-prog { grid-template-columns: 1fr; gap: 1.2rem; }
+  .xm-wave { padding: .65rem .6rem; }
+  .xm-wave strong { font-size: 1.2rem; }
+  .xm-wave-name, .xm-wave-state { font-size: .62rem; letter-spacing: .08em; }
+  .xm-ticket { padding: 1.25rem 1.1rem 1rem; }
+  .xm-ticket-total strong { font-size: 1.7rem; }
+  .xm-count-cell { width: 60px; }
+  .xm-foot-row { flex-direction: column; align-items: center; text-align: center; gap: .3rem; }
+  .xm-foot a { display: inline-block; padding: .35rem 0; }
+  .xm-dots { display: none; }
+}
+
+/* ── pagini secundare: biletele tale, un bilet, poarta ── */
+.xm-sub { min-height: 100svh; background: var(--xm-red); color: #fff; padding: 1.4rem 1.2rem 4rem; }
+.xm-sub > * { max-width: 760px; margin-left: auto; margin-right: auto; }
+.xm-sub-back { display: block; color: var(--xm-yellow); font-weight: 800; font-size: .9rem; text-decoration: none; text-transform: uppercase; letter-spacing: .02em; }
+a.xm-sub-back:hover { text-decoration: underline; }
+.xm-sub-title { color: var(--xm-yellow); font-weight: 900; text-transform: uppercase; line-height: 1.02; font-size: clamp(2.2rem, 6vw, 3.6rem); margin-top: 2.2rem; text-wrap: balance; }
+.xm-sub-title-sm { font-size: clamp(1.9rem, 5vw, 2.8rem); }
+.xm-sub-lead { font-size: 1.02rem; line-height: 1.5; margin-top: .8rem; max-width: 56ch; }
+.xm-sub-lead a { color: var(--xm-yellow); font-weight: 700; }
+.xm-sub .xm-btn { margin-top: 1.6rem; }
+
+.xm-tk-list { display: grid; grid-template-columns: repeat(auto-fill, minmax(300px, 1fr)); gap: 1.2rem; margin-top: 2rem; }
+.xm-tk-one { grid-template-columns: minmax(0, 420px); justify-content: center; }
+.xm-tk { position: relative; background: #fff; color: var(--xm-ink); border-radius: 22px; padding: 1.2rem 1.2rem 1.3rem; }
+.xm-tk::before, .xm-tk::after { content: ""; position: absolute; top: 118px; width: 22px; height: 22px; border-radius: 50%; background: var(--xm-red); }
+.xm-tk::before { left: -11px; }
+.xm-tk::after { right: -11px; }
+.xm-tk-head { display: flex; justify-content: space-between; gap: .8rem; border-bottom: 2px dashed var(--xm-line); padding-bottom: .8rem; }
+.xm-tk-ev { color: var(--xm-red); font-weight: 900; font-size: 1.02rem; line-height: 1.15; }
+.xm-tk-when { font-size: .82rem; margin-top: .2rem; }
+.xm-tk-n { font-size: .7rem; font-weight: 800; letter-spacing: .1em; text-transform: uppercase; color: var(--xm-red); white-space: nowrap; }
+.xm-tk-qr { position: relative; width: min(260px, 100%); margin: 1.1rem auto .4rem; aspect-ratio: 1; }
+.xm-tk-qr svg { width: 100%; height: 100%; display: block; }
+.xm-tk[data-used] .xm-tk-qr svg { opacity: .18; }
+.xm-tk-stamp {
+  position: absolute; inset: 0; margin: auto; height: fit-content; width: fit-content; transform: rotate(-12deg);
+  border: 4px solid var(--xm-red); color: var(--xm-red); font-weight: 900; text-transform: uppercase; font-size: 1.6rem; padding: .2rem .8rem; border-radius: 10px;
+}
+.xm-tk-code { text-align: center; font-weight: 900; font-size: 1.5rem; letter-spacing: .1em; }
+.xm-tk-meta { display: grid; gap: .45rem; margin-top: 1rem; font-size: .88rem; }
+.xm-tk-meta div { display: flex; justify-content: space-between; gap: 1rem; }
+.xm-tk-meta dt { opacity: .7; }
+.xm-tk-meta dd { font-weight: 700; text-align: right; }
+.xm-tk-link { display: block; margin-top: 1rem; text-align: center; color: var(--xm-red); font-weight: 700; font-size: .86rem; padding: .3rem 0; }
+
+/* poarta */
+.xm-gate-page .xm-sub-back { margin-bottom: 1rem; }
+.xm-gate { display: grid; grid-template-columns: minmax(0, 1fr); gap: 1rem; max-width: 520px; width: 100%; }
+.xm-gate-count { font-size: 1rem; text-align: center; }
+.xm-gate-count strong { color: var(--xm-yellow); font-weight: 900; font-size: 1.5rem; }
+.xm-gate-cam { position: relative; aspect-ratio: 1; background: #000; border-radius: 20px; overflow: hidden; display: grid; place-items: center; }
+.xm-gate-cam video { width: 100% !important; height: 100% !important; object-fit: cover; }
+.xm-gate-cam-host { position: absolute; inset: 0; }
+.xm-gate-cam-host > div { width: 100% !important; height: 100%; }
+.xm-gate-cam-host * { max-width: 100%; }
+.xm-gate-cam-msg { position: relative; color: #fff; opacity: .7; }
+.xm-gate-camerr { background: var(--xm-red-dark); border-radius: 12px; padding: .7rem .9rem; font-size: .9rem; }
+.xm-gate-manual label { display: block; font-weight: 800; font-size: .8rem; letter-spacing: .08em; text-transform: uppercase; margin-bottom: .4rem; }
+.xm-gate-manual > div { display: flex; gap: .5rem; }
+.xm-gate-manual input {
+  flex: 1; min-width: 0; font: inherit; font-weight: 800; font-size: 1.1rem; letter-spacing: .08em; text-transform: uppercase;
+  border: 0; border-radius: 14px; padding: .8rem 1rem; color: var(--xm-ink);
+}
+.xm-gate-manual .xm-btn { margin-top: 0; font-size: 1rem; padding: .8rem 1.2rem; box-shadow: 0 4px 0 var(--xm-red-dark); }
+.xm-gate-card { border-radius: 20px; padding: 1.2rem 1.2rem 1rem; text-align: center; }
+.xm-gate-card[data-s="ok"] { background: #12a150; }
+.xm-gate-card[data-s="bad"] { background: #1b0b0b; border: 3px solid var(--xm-yellow); }
+.xm-gate-card[data-s="warn"], .xm-gate-card[data-s="busy"] { background: var(--xm-red-dark); }
+.xm-gate-big { font-weight: 900; text-transform: uppercase; font-size: 2.4rem; line-height: 1; }
+.xm-gate-card[data-s="bad"] .xm-gate-big { color: var(--xm-yellow); }
+.xm-gate-card p { margin-top: .5rem; font-size: .95rem; }
+.xm-gate-next { margin-top: .9rem; background: #fff; color: var(--xm-ink); border: 0; border-radius: 999px; padding: .65rem 1.4rem; font: inherit; font-weight: 800; }

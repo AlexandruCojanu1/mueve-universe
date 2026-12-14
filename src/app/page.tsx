@@ -1,3 +1,4 @@
+import type { Metadata } from "next";
 import { redirect } from "next/navigation";
 import { db } from "@/db";
 import { sections, appSettings } from "@/db/schema";
@@ -7,6 +8,8 @@ import ComingSoon from "@/components/site/ComingSoon";
 import InLucru from "@/components/site/InLucru";
 import { LAUNCH_AT } from "@/lib/launch-window";
 import { auth } from "@/auth";
+import CraciunLanding from "@/components/craciun/CraciunLanding";
+import { getTicketEvent } from "@/data/event";
 
 export const dynamic = "force-dynamic";
 export const revalidate = 0;
@@ -15,7 +18,31 @@ export const revalidate = 0;
 // Pune false ca să revină site-ul normal.
 const MAINTENANCE = true;
 
-export default async function Home() {
+// Decembrie 2026: mueve.ro arată pagina petrecerii de Crăciun, pentru toată lumea
+// (și pentru cei logați). Pune false după petrecere ca să revină „ÎN LUCRU”.
+const PARTY = true;
+
+export const metadata: Metadata = PARTY
+  ? {
+      title: "Petrecere de Crăciun la patinoar · 23 decembrie",
+      description:
+        "Miercuri, 23 decembrie, 18:00 - 23:00, pe patinoar: DJ desk, candy bar, 50% reducere la patinoar, cadou Catena și giveaway. Bilete online.",
+      alternates: { canonical: "/" },
+      openGraph: {
+        url: "/",
+        title: "Petrecere de Crăciun la patinoar",
+        description: "23 decembrie, 18:00 - 23:00. DJ desk, candy bar, cadouri și giveaway.",
+        images: [{ url: "/mueve-logo.png", width: 1200, height: 630, alt: "MUEVE UNIVERSE" }],
+      },
+    }
+  : {};
+
+export default async function Home({ searchParams }: { searchParams: Promise<{ plata?: string }> }) {
+  if (PARTY) {
+    const { plata } = await searchParams;
+    return <CraciunLanding ev={await getTicketEvent()} plata={plata} />;
+  }
+
   // Authenticated members shouldn't land on the marketing page — bounce
   // them to their dashboard based on role.
   const session = await auth();
@@ -31,6 +58,7 @@ export default async function Home() {
 
   // Pre-launch: hide the whole marketing site behind the full-screen countdown.
   // Decided server-side so no site content is sent before the reveal moment.
+  // eslint-disable-next-line react-hooks/purity -- pagina e force-dynamic, ora serverului la cerere
   if (Date.now() < LAUNCH_AT) {
     return <ComingSoon />;
   }

@@ -1,0 +1,23 @@
+import { ScanResultSchema, type EventState, type ScanResult } from "@/contract/event";
+
+/** Poarta: trimite ce a citit camera (sau codul scris) și primește verdictul. */
+export async function scanTicket(raw: string): Promise<ScanResult> {
+  const res = await fetch("/api/tickets/scan", {
+    method: "POST",
+    headers: { "content-type": "application/json" },
+    body: JSON.stringify({ raw: raw.slice(0, 300) }),
+  });
+  if (res.status === 403) throw new Error("Nu mai ești logat ca admin. Intră din nou în cont.");
+  if (!res.ok) throw new Error("Nu am putut verifica biletul. Încearcă din nou.");
+  return ScanResultSchema.parse(await res.json());
+}
+
+/** Admin: deschide sau închide vânzarea. */
+export async function saveSalesState(state: EventState): Promise<void> {
+  const res = await fetch("/api/admin/tickets/state", {
+    method: "POST",
+    headers: { "content-type": "application/json" },
+    body: JSON.stringify(state),
+  });
+  if (!res.ok) throw new Error("Nu am putut salva. Încearcă din nou.");
+}

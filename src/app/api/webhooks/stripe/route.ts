@@ -10,6 +10,8 @@ import { issueOblioInvoice, oblioEnabled } from "@/lib/oblio";
 import { merchBuyerName } from "@/lib/merch";
 import { sendEmail, emailEnabled } from "@/lib/mailer";
 import { captureError } from "@/lib/observability";
+import { fulfilInputFromSession, fulfilTickets } from "@/server/tickets";
+import { sendTicketsEmail } from "@/server/ticket-mail";
 
 export const runtime = "nodejs";
 export const dynamic = "force-dynamic";
@@ -210,6 +212,33 @@ export async function POST(req: Request) {
     switch (event.type) {
       case "checkout.session.completed": {
         const session = event.data.object as Stripe.Checkout.Session;
+        // Bilete la petrecere: emitem biletele (idempotent, și pagina de după plată poate s-o facă),
+        // apoi mailul și factura Oblio, fiecare fără să blocheze biletele.
+        if (session.metadata?.kind === "ticket") {
+          const input = fulfilInputFromSession(session);
+          if (input) {
+            const order = await fulfilTickets(input);
+            await sendTicketsEmail(input.sessionId);
+            const piId =
+              typeof session.payment_intent === "string" ? session.payment_intent : session.payment_intent?.id;
+            if (oblioEnabled() && piId) {
+              try {
+                await issueOblioInvoice({
+                  stripeRef: piId,
+                  clientName: order.buyerName,
+                  clientEmail: order.buyerEmail,
+                  productName: `${input.quantity} x ${(session.metadata?.planName as string) || "Bilet petrecere"}`,
+                  amountBani: session.amount_total ?? input.priceBani * input.quantity,
+                  currency: session.currency ?? "ron",
+                  seriesName: process.env.OBLIO_SERIES_TICKETS || process.env.OBLIO_SERIES_PACKAGE || undefined,
+                });
+              } catch (err) {
+                captureError(err, { scope: "ticket-oblio", session: session.id });
+              }
+            }
+          }
+          break;
+        }
         if (session.mode === "subscription" && session.subscription) {
           const subId = typeof session.subscription === "string" ? session.subscription : session.subscription.id;
           const sub = await stripe.subscriptions.retrieve(subId);

@@ -39,6 +39,10 @@ const nextConfig: NextConfig = {
       },
     ];
   },
+  async redirects() {
+    return [{ source: "/craciun", destination: "/", permanent: false },
+      { source: "/petrecere-de-craciun", destination: "/", permanent: false }];
+  },
   images: {
     remotePatterns: [{ protocol: "https", hostname: "**" }],
   },

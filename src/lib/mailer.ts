@@ -22,6 +22,8 @@ export type SendArgs = {
   subject: string;
   text: string;
   html?: string;
+  /** imagini inline (cid) sau fișiere; QR-urile biletelor merg așa, Gmail nu arată data: URI */
+  attachments?: { filename: string; content: Buffer; cid?: string; contentType?: string }[];
 };
 
 export async function sendEmail(args: SendArgs): Promise<
@@ -37,6 +39,7 @@ export async function sendEmail(args: SendArgs): Promise<
       subject: args.subject,
       text: args.text,
       html: args.html,
+      attachments: args.attachments,
     });
     return { ok: true, id: info.messageId };
   } catch (error) {

@@ -1,24 +1,27 @@
 import Link from "next/link";
+import { COMPANY } from "@/lib/company";
 
 export const metadata = {
   title: "Termeni și Condiții — MUEVE UNIVERSE",
   description:
-    "Termenii și condițiile de utilizare a platformei MUEVE UNIVERSE: cont, abonamente, plăți, facturare, drept de retragere, acces la sesiuni.",
+    "Termenii și condițiile de utilizare a platformei MUEVE UNIVERSE: cont, abonamente, bilete la evenimente, plăți, facturare, drept de retragere, acces la sesiuni.",
 };
 
-const LAST_UPDATED = "26 iunie 2026";
+const LAST_UPDATED = "14 decembrie 2026";
 
 function S({
   n,
   title,
+  id,
   children,
 }: {
   n: string;
   title: string;
+  id?: string;
   children: React.ReactNode;
 }) {
   return (
-    <section className="legal-section">
+    <section className="legal-section" id={id}>
       <h2>
         <span>{n}</span>
         {title}
@@ -30,7 +33,7 @@ function S({
 
 export default function TermsPage() {
   return (
-    <div className="legal-page">
+    <main className="legal-page">
       <Link href="/" className="legal-back">
         ← Înapoi acasă
       </Link>
@@ -46,15 +49,16 @@ export default function TermsPage() {
         <p>
           Platforma MUEVE UNIVERSE, disponibilă la adresa{" "}
           <a href="https://www.mueve.ro">www.mueve.ro</a> (denumită în continuare
-          „Platforma"), este operată de <strong>MUEVE COLLECTIVE S.R.L.</strong>, CUI 54738377,
-          cu sediul în Constanța, Bd. Tomis nr. 307 („noi"). Ne poți contacta la{" "}
+          „Platforma”), este operată de <strong>{COMPANY.name}</strong>, CUI {COMPANY.cui}, Nr. Reg.
+          Com. {COMPANY.regCom}, cu sediul în {COMPANY.address} („noi”). Ne poți contacta la{" "}
           <a href="mailto:mueve.universe@gmail.com">mueve.universe@gmail.com</a> sau
           la telefon <a href="tel:+40753087056">0753 087 056</a>.
         </p>
         <p>
-          Acest document („Termenii") reglementează crearea și utilizarea contului,
-          achiziția abonamentului MUEVE UNIVERSE PASS, a pachetelor de sesiuni și
-          participarea la activitățile organizate prin Platformă. Prin crearea unui
+          Acest document („Termenii”) reglementează crearea și utilizarea contului,
+          achiziția abonamentului MUEVE UNIVERSE PASS, a pachetelor de sesiuni, a
+          biletelor la evenimentele noastre și participarea la activitățile
+          organizate prin Platformă. Prin crearea unui
           cont, prin bifarea acceptului la plată sau prin utilizarea Platformei,
           confirmi că ai citit și accepți Termenii. Dacă nu ești de acord cu ei, te
           rugăm să nu folosești Platforma.
@@ -172,10 +176,56 @@ export default function TermsPage() {
             acordul expres pentru prestarea serviciului și accepți că, pentru
             serviciile deja prestate, se reține contravaloarea proporțională.
           </li>
+          <li>
+            Biletele la evenimente nu au drept de retragere, pentru că sunt
+            servicii de agrement cu o dată fixă (art. 16 lit. l din OUG nr.
+            34/2014). Regulile pentru bilete sunt în secțiunea 06.
+          </li>
         </ul>
       </S>
 
-      <S n="06" title="Accesul la sesiuni și regulile comunității">
+      <S n="06" title="Bilete la evenimente" id="bilete">
+        <p>
+          Pe Platformă vindem și bilete la evenimentele organizate de noi (de
+          exemplu petrecerea de Crăciun la patinoar). Pentru ele se aplică regulile
+          de mai jos.
+        </p>
+        <ul>
+          <li>
+            Biletul este valabil pentru evenimentul, data și locul afișate pe
+            pagina evenimentului. Prețul este cel afișat în momentul plății și
+            poate crește de la un val de bilete (wave) la următorul.
+          </li>
+          <li>
+            Plata se face online, cu cardul. Biletele apar pe ecran imediat după
+            plată, iar factura ajunge pe emailul folosit la plată.
+          </li>
+          <li>
+            Fiecare bilet are un cod QR unic, valabil pentru o singură intrare. La
+            intrare codul se scanează și după aceea nu mai poate fi folosit. Ai
+            grijă cui îl arăți: intră primul care vine cu el.
+          </li>
+          <li>
+            <strong>Biletele nu se returnează.</strong> După plată nu mai poți
+            cere banii înapoi, inclusiv dacă nu mai poți ajunge la eveniment.
+          </li>
+          <li>
+            Dacă evenimentul se anulează din motive care nu țin de noi (de exemplu
+            vremea, decizia administratorului locației, decizia autorităților sau
+            alte situații de forță majoră), reprogramăm petrecerea și biletul
+            rămâne valabil la noua dată, sau îți oferim un voucher cu
+            contravaloarea biletului. Voucherul îl poți folosi la colecțiile
+            noastre de merch sau la evenimentele organizate de noi.
+          </li>
+          <li>
+            Pe gheață și în locație respecți regulile locației și indicațiile
+            organizatorilor. Patinajul se face pe propria răspundere, ca orice
+            activitate fizică (vezi secțiunea 08).
+          </li>
+        </ul>
+      </S>
+
+      <S n="07" title="Accesul la sesiuni și regulile comunității">
         <ul>
           <li>
             Accesul la sesiuni se face pe baza cardului digital (cod QR) din cont,
@@ -200,7 +250,7 @@ export default function TermsPage() {
         </ul>
       </S>
 
-      <S n="07" title="Sănătate și răspundere">
+      <S n="08" title="Sănătate și răspundere">
         <ul>
           <li>
             Participarea la activitățile fizice se face pe propria răspundere.
@@ -229,7 +279,7 @@ export default function TermsPage() {
         </ul>
       </S>
 
-      <S n="08" title="Puncte, niveluri și provocări (XP)">
+      <S n="09" title="Puncte, niveluri și provocări (XP)">
         <p>
           Sistemul de XP, niveluri, serii (streak) și provocări este un program de
           gamificare fără valoare monetară. Punctele nu pot fi vândute, transferate
@@ -239,7 +289,7 @@ export default function TermsPage() {
         </p>
       </S>
 
-      <S n="09" title="Date personale">
+      <S n="10" title="Date personale">
         <p>
           Prelucrarea datelor tale personale (cont, prezențe, plăți) este descrisă
           în{" "}
@@ -249,7 +299,7 @@ export default function TermsPage() {
         </p>
       </S>
 
-      <S n="10" title="Proprietate intelectuală">
+      <S n="11" title="Proprietate intelectuală">
         <p>
           Conținutul Platformei (denumire, logo, texte, grafică, structura
           programelor de antrenament) aparține MUEVE UNIVERSE și este protejat de
@@ -258,7 +308,7 @@ export default function TermsPage() {
         </p>
       </S>
 
-      <S n="11" title="Modificarea Termenilor">
+      <S n="12" title="Modificarea Termenilor">
         <p>
           Putem actualiza acești Termeni. Versiunea curentă, cu data ultimei
           actualizări, este publicată permanent pe această pagină. Pentru modificări
@@ -268,7 +318,7 @@ export default function TermsPage() {
         </p>
       </S>
 
-      <S n="12" title="Legea aplicabilă și soluționarea litigiilor">
+      <S n="13" title="Legea aplicabilă și soluționarea litigiilor">
         <p>
           Acești Termeni sunt guvernați de legea română. Încercăm să rezolvăm
           amiabil orice neînțelegere; ne poți scrie oricând la adresa de contact.
@@ -300,7 +350,7 @@ export default function TermsPage() {
         </ul>
       </S>
 
-      <S n="13" title="Contact">
+      <S n="14" title="Contact">
         <p>
           Pentru orice întrebare legată de acești Termeni, de abonament sau de
           facturi, scrie-ne la{" "}
@@ -310,10 +360,10 @@ export default function TermsPage() {
       </S>
 
       <div className="legal-foot">
-        MUEVE COLLECTIVE S.R.L. · CUI 54738377 · Constanța, Bd. Tomis nr. 307
+        {COMPANY.name} · CUI {COMPANY.cui} · Nr. Reg. Com. {COMPANY.regCom} · {COMPANY.address}
         <br />
-        www.mueve.ro · mueve.universe@gmail.com · 0753 087 056
+        {COMPANY.site} · {COMPANY.email} · {COMPANY.phone}
       </div>
-    </div>
+    </main>
   );
 }

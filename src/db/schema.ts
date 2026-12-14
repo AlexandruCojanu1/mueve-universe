@@ -9,6 +9,7 @@ import {
   timestamp,
   primaryKey,
   index,
+  uniqueIndex,
 } from "drizzle-orm/pg-core";
 
 // ── Content ──
@@ -422,3 +423,30 @@ export type ReservationStatus = (typeof reservationStatus.enumValues)[number];
 export type XpEvent = typeof xpEvents.$inferSelect;
 export type NewXpEvent = typeof xpEvents.$inferInsert;
 export type XpSource = (typeof xpSource.enumValues)[number];
+
+// ── Bilete la evenimente (petrecerea de Crăciun): un rând = o intrare, cu QR ──
+export const eventTickets = pgTable(
+  "event_tickets",
+  {
+    id: uuid("id").primaryKey().defaultRandom(),
+    eventSlug: text("event_slug").notNull(),
+    stripeSessionId: text("stripe_session_id").notNull(),
+    seq: integer("seq").notNull(),
+    ofCount: integer("of_count").notNull(),
+    waveId: text("wave_id").notNull(),
+    priceBani: integer("price_bani").notNull(),
+    buyerName: text("buyer_name").notNull(),
+    buyerEmail: text("buyer_email").notNull(),
+    buyerPhone: text("buyer_phone"),
+    token: text("token").notNull().unique(),
+    code: text("code").notNull().unique(),
+    usedAt: timestamp("used_at"),
+    usedBy: uuid("used_by"),
+    emailedAt: timestamp("emailed_at"),
+    createdAt: timestamp("created_at").defaultNow().notNull(),
+  },
+  (t) => [
+    uniqueIndex("event_tickets_session_seq_uq").on(t.stripeSessionId, t.seq),
+    index("event_tickets_event_idx").on(t.eventSlug),
+  ],
+);
