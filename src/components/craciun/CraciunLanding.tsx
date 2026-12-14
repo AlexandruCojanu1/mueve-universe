@@ -95,7 +95,7 @@ export default function CraciunLanding({ ev, plata }: { ev: TicketEvent; plata?:
             <svg viewBox="0 0 24 24" aria-hidden="true">
               <path d="M12 2v20M3.3 7l17.4 10M3.3 17L20.7 7" stroke="currentColor" strokeWidth="2.6" strokeLinecap="round" />
             </svg>
-            {day} • {ev.venue ? ev.venue.name : "Patinoar"} • {start} - {end}
+            {day} • {ev.venue ? ev.venue.name : "Patinoar"} • Start {start}
           </div>
           <nav className="xm-nav" aria-label="Pagină">
             <a href="#include">Ce include</a>
@@ -164,7 +164,7 @@ export default function CraciunLanding({ ev, plata }: { ev: TicketEvent; plata?:
               <li key={p.title}>
                 <div className="xm-prog-time">{p.time}</div>
                 <h3>{p.title}</h3>
-                <p>{p.text}</p>
+                {p.text ? <p>{p.text}</p> : null}
               </li>
             ))}
           </ol>

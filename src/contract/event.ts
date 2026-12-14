@@ -27,7 +27,7 @@ export const IncludeSchema = z.object({
 export const ProgramItemSchema = z.object({
   time: z.string().min(1), // „18:00”, „Toată seara”
   title: z.string().min(1),
-  text: z.string().min(1),
+  text: z.string(), // gol = doar ora și titlul
 });
 
 export const EventSchema = z.object({

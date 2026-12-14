@@ -27,10 +27,9 @@ export const CRACIUN_BASE: Omit<TicketEvent, "waves" | "sales"> = {
     { icon: "star", title: "Giveaway", text: "Șansa de a câștiga premiul nostru." },
   ],
   program: [
-    { time: "18:00", title: "Se deschide gheața", text: "Intri, îți legi patinele și prinzi primul tur." },
-    { time: "Toată seara", title: "DJ desk și candy bar", text: "Muzica nu se oprește. Nici dulciurile." },
-    { time: "În timpul serii", title: "Giveaway și cadouri", text: "Fii pe gheață când anunțăm câștigătorii." },
-    { time: "23:00", title: "Ultimul tur", text: "Închidem seara pe gheață, împreună." },
+    { time: "18:00", title: "Se deschide gheața", text: "" },
+    { time: "Toată seara", title: "DJ desk și candy bar", text: "" },
+    { time: "În timpul serii", title: "Giveaway și cadouri", text: "" },
   ],
   ticketName: "Acces general",
   maxPerOrder: 10,
