@@ -50,11 +50,11 @@ function paidSession(id: string, over: Partial<Stripe.Checkout.Session> = {}): S
 }
 
 /** Stripe fals: ține minte ce s-a cerut, nu iese pe internet. */
-function fakeStripe() {
+function fakeStripe(existing: object[] = []) {
   const calls: { prices: unknown[]; sessions: Stripe.Checkout.SessionCreateParams[] } = { prices: [], sessions: [] };
   const stripe = {
     prices: {
-      list: async () => ({ data: [] }),
+      list: async () => ({ data: existing }),
       create: async (p: unknown) => {
         calls.prices.push(p);
         return { id: "price_test" };
@@ -305,6 +305,36 @@ describe("prețuri și locuri din admin", () => {
     assert.ok(ok.ok);
     assert.equal((calls.prices[0] as { unit_amount: number }).unit_amount, 5500);
     assert.equal(calls.sessions[0].metadata?.priceBani, "5500");
+    await reset();
+  });
+
+  test("preț schimbat la un wave care are deja preț în Stripe: preț nou pe același produs, lookup key mutat", async () => {
+    await reset();
+    await T.setTicketPlan(
+      plan({
+        waves: [
+          { id: "wave-1", priceBani: 4500, seats: 50 },
+          { id: "wave-2", priceBani: 5000, seats: 70 },
+          { id: "wave-3", priceBani: 6000, seats: null },
+        ],
+      }),
+    );
+    const { stripe, calls } = fakeStripe([{ id: "price_old", unit_amount: 4000, product: "prod_x" }]);
+    const order = { eventSlug: T.EVENT_SLUG, waveId: "wave-1", priceBani: 4500, quantity: 1 };
+    assert.ok((await T.createTicketCheckout(order, null, stripe)).ok);
+    const created = calls.prices[0] as Record<string, unknown>;
+    assert.equal(created.unit_amount, 4500);
+    assert.equal(created.lookup_key, `mueve_${T.EVENT_SLUG}_wave-1`);
+    assert.equal(created.transfer_lookup_key, true);
+    assert.equal(created.product, "prod_x");
+    assert.equal(created.product_data, undefined);
+
+    // prețul neschimbat: se folosește cel din Stripe, nu se creează altul
+    await reset();
+    const same = fakeStripe([{ id: "price_old", unit_amount: 4000, product: "prod_x" }]);
+    assert.ok((await T.createTicketCheckout({ ...order, priceBani: 4000 }, null, same.stripe)).ok);
+    assert.equal(same.calls.prices.length, 0);
+    assert.equal(same.calls.sessions[0].line_items?.[0]?.price, "price_old");
     await reset();
   });
 
