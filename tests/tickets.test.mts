@@ -15,14 +15,15 @@ if (!url || !/@(localhost|127\.0\.0\.1)[:/]/.test(url)) {
 process.env.DATABASE_URL = url;
 
 const { db } = await import("@/db");
-const { eventTickets, appSettings } = await import("@/db/schema");
-const { wavesForSold } = await import("@/contract/event");
+const { eventTickets, eventTicketHolds, appSettings } = await import("@/db/schema");
+const { computeWaves } = await import("@/contract/event");
 const { WAVE_PLAN } = await import("@/server/craciun-event");
 const T = await import("@/server/tickets");
 const { sql } = await import("drizzle-orm");
 
 async function reset() {
   await db.delete(eventTickets);
+  await db.delete(eventTicketHolds);
   await db.delete(appSettings).where(sql`${appSettings.key} like 'event-sales:%' or ${appSettings.key} like 'event-waves:%'`);
 }
 
@@ -49,6 +50,8 @@ function paidSession(id: string, over: Partial<Stripe.Checkout.Session> = {}): S
   } as unknown as Stripe.Checkout.Session;
 }
 
+let sessionSeq = 0;
+
 /** Stripe fals: ține minte ce s-a cerut, nu iese pe internet. */
 function fakeStripe(existing: object[] = []) {
   const calls: { prices: unknown[]; sessions: Stripe.Checkout.SessionCreateParams[] } = { prices: [], sessions: [] };
@@ -64,7 +67,8 @@ function fakeStripe(existing: object[] = []) {
       sessions: {
         create: async (p: Stripe.Checkout.SessionCreateParams) => {
           calls.sessions.push(p);
-          return { id: "cs_test_x", url: "https://checkout.stripe.com/c/pay/cs_test_x" };
+          const id = `cs_test_${++sessionSeq}`;
+          return { id, url: `https://checkout.stripe.com/c/pay/${id}` };
         },
       },
     },
@@ -79,17 +83,43 @@ after(async () => {
 });
 
 describe("wave-uri", () => {
-  test("50 la 40 lei, 70 la 50 lei, restul la 60 lei", () => {
-    const cur = (sold: number) => {
-      const w = wavesForSold(WAVE_PLAN, sold).find((x) => x.status === "current");
-      return `${w?.id}:${w?.priceBani}:${w?.left}`;
+  test("wave-ul activ, trecerea automată, pauza, saltul din admin, capacitatea (calcul pur)", () => {
+    const auto = { activeWaveId: "wave-1", autoAdvance: true, capacity: null as number | null };
+    const cur = (sold: Record<string, number>, held: Record<string, number> = {}, opts = auto) => {
+      const r = computeWaves(WAVE_PLAN, opts, { sold, held });
+      const w = r.waves.find((x) => x.status === "current");
+      return `${r.stock}:${w?.id}:${w?.priceBani}:${w?.left}`;
     };
-    assert.equal(cur(0), "wave-1:4000:50");
-    assert.equal(cur(49), "wave-1:4000:1");
-    assert.equal(cur(50), "wave-2:5000:70");
-    assert.equal(cur(119), "wave-2:5000:1");
-    assert.equal(cur(120), "wave-3:6000:null");
-    assert.equal(cur(5000), "wave-3:6000:null");
+    assert.equal(cur({}), "open:wave-1:4000:50");
+    assert.equal(cur({ "wave-1": 49 }), "open:wave-1:4000:1");
+    assert.equal(cur({ "wave-1": 50 }), "open:wave-2:5000:70");
+    assert.equal(cur({ "wave-1": 45 }, { "wave-1": 5 }), "open:wave-2:5000:70", "biletele în plată contează");
+    assert.equal(cur({ "wave-1": 50, "wave-2": 70 }), "open:wave-3:6000:null");
+    assert.equal(cur({ "wave-1": 5000 }), "open:wave-2:5000:70");
+
+    const off = { ...auto, autoAdvance: false };
+    const paused = computeWaves(WAVE_PLAN, off, { sold: { "wave-1": 50 }, held: {} });
+    assert.equal(paused.stock, "paused");
+    assert.deepEqual(
+      paused.waves.map((w) => `${w.status}:${w.soldOut}`),
+      ["past:true", "next:false", "next:false"],
+    );
+
+    const jump = computeWaves(WAVE_PLAN, { ...auto, activeWaveId: "wave-2" }, { sold: { "wave-1": 10 }, held: {} });
+    assert.deepEqual(
+      jump.waves.map((w) => `${w.status}:${w.soldOut}:${w.left}`),
+      ["past:false:null", "current:false:70", "next:false:null"],
+      "wave 1 sărit din admin nu apare vândut",
+    );
+
+    assert.equal(cur({ "wave-1": 25 }, {}, { ...auto, capacity: 30 }), "open:wave-1:4000:5");
+    assert.equal(cur({ "wave-1": 25 }, { "wave-1": 5 }, { ...auto, capacity: 30 }), "sold_out:undefined:undefined:undefined");
+    const unl = WAVE_PLAN.map((w) => ({ ...w }));
+    assert.equal(
+      computeWaves(unl, { ...auto, activeWaveId: "wave-3" }, { sold: {}, held: {} }).waves[2].left,
+      null,
+      "ultimul wave fără limită și fără capacitate: fără „mai sunt”",
+    );
   });
 
   test("pagina trece singură pe wave 2 după 50 de bilete, iar vânzarea închisă le arată încheiate", async () => {
@@ -271,7 +301,7 @@ describe("prețuri și locuri din admin", () => {
     assert.equal(ev.leftVisible, true);
   });
 
-  test("locuri mai puține la wave 1: trece pe wave 2, cu prețul nou până în Stripe", async () => {
+  test("bilete mai puține la wave 1: trece pe wave 2, cu prețul nou până în Stripe", async () => {
     await reset();
     await T.fulfilTickets(input("cs_test_planAAAAAAAAAA", 10));
     const r = await T.setTicketPlan(
@@ -286,8 +316,9 @@ describe("prețuri și locuri din admin", () => {
     assert.ok(r.ok);
     const ev = await T.getEventView(NOW);
     const cur = ev.waves.find((w) => w.status === "current");
-    assert.equal(`${cur?.id}:${cur?.priceBani}:${cur?.left}`, "wave-2:5500:3");
+    assert.equal(`${cur?.id}:${cur?.priceBani}:${cur?.left}`, "wave-2:5500:5");
     assert.equal(ev.waves[0].status, "past");
+    assert.equal(ev.waves[0].soldOut, true);
     const stats = await T.getEventStats();
     assert.deepEqual(
       stats.waves.map((w) => w.seats),
@@ -298,11 +329,13 @@ describe("prețuri și locuri din admin", () => {
     const order = (o: object) => ({ eventSlug: T.EVENT_SLUG, waveId: "wave-2", quantity: 2, ...o });
     const old = await T.createTicketCheckout(order({ priceBani: 5000 }), null, stripe);
     assert.ok(!old.ok && old.status === 409, "prețul văzut înainte de schimbare e refuzat");
-    const tooMany = await T.createTicketCheckout(order({ quantity: 4 }), null, stripe);
-    assert.ok(!tooMany.ok && tooMany.status === 409 && tooMany.error.includes("3 bilete"));
+    const tooMany = await T.createTicketCheckout(order({ quantity: 6 }), null, stripe);
+    assert.ok(!tooMany.ok && tooMany.status === 409 && tooMany.error.includes("5 bilete"));
     assert.equal(calls.sessions.length, 0);
     const ok = await T.createTicketCheckout(order({ priceBani: 5500, quantity: 3 }), null, stripe);
     assert.ok(ok.ok);
+    const after = await T.getEventView(NOW);
+    assert.equal(after.waves.find((w) => w.status === "current")?.left, 2, "cele 3 din plată nu se mai vând altcuiva");
     assert.equal((calls.prices[0] as { unit_amount: number }).unit_amount, 5500);
     assert.equal(calls.sessions[0].metadata?.priceBani, "5500");
     await reset();
@@ -362,10 +395,13 @@ describe("prețuri și locuri din admin", () => {
     await reset();
     const bad = [
       plan({ waves: [{ id: "wave-1", priceBani: 4000, seats: 50 }, { id: "wave-2", priceBani: 5000, seats: null }, { id: "wave-3", priceBani: 6000, seats: null }] }),
-      plan({ waves: [{ id: "wave-1", priceBani: 4000, seats: 50 }, { id: "wave-2", priceBani: 5000, seats: 70 }, { id: "wave-3", priceBani: 6000, seats: 10 }] }),
+      plan({ activeWaveId: "wave-9" }),
+      plan({ autoAdvance: "da" }),
+      plan({ capacity: 0 }),
+      plan({ capacity: 1.5 }),
       plan({ waves: [{ id: "wave-1", priceBani: 5000, seats: 50 }, { id: "wave-2", priceBani: 5000, seats: 70 }, { id: "wave-3", priceBani: 6000, seats: null }] }),
       plan({ waves: [{ id: "wave-1", priceBani: 100, seats: 50 }, { id: "wave-2", priceBani: 5000, seats: 70 }, { id: "wave-3", priceBani: 6000, seats: null }] }),
-      plan({ waves: [{ id: "wave-1", priceBani: 4000, seats: 0 }, { id: "wave-2", priceBani: 5000, seats: 70 }, { id: "wave-3", priceBani: 6000, seats: null }] }),
+      plan({ waves: [{ id: "wave-1", priceBani: 4000, seats: -1 }, { id: "wave-2", priceBani: 5000, seats: 70 }, { id: "wave-3", priceBani: 6000, seats: null }] }),
       plan({ waves: [{ id: "wave-1", priceBani: 4000, seats: 50 }, { id: "wave-x", priceBani: 5000, seats: 70 }, { id: "wave-3", priceBani: 6000, seats: null }] }),
       plan({ waves: [{ id: "wave-1", priceBani: 4000, seats: 50 }, { id: "wave-2", priceBani: 5000, seats: null }] }),
       plan({ showLeft: "uneori" }),
@@ -379,6 +415,129 @@ describe("prețuri și locuri din admin", () => {
       assert.ok(r.error.length > 3 && !/invalid|expected/i.test(r.error), r.error);
     }
     assert.deepEqual(await T.getTicketPlan(), T.DEFAULT_PLAN);
+    await reset();
+  });
+});
+
+describe("stoc real: bilete ținute la plată, pauză, salt manual, capacitate", () => {
+  const NOW = Date.parse("2026-12-14T12:00:00Z");
+  const plan = (o: object = {}) => ({
+    waves: [
+      { id: "wave-1", priceBani: 4000, seats: 50 },
+      { id: "wave-2", priceBani: 5000, seats: 70 },
+      { id: "wave-3", priceBani: 6000, seats: null },
+    ],
+    activeWaveId: "wave-1",
+    autoAdvance: true,
+    capacity: null,
+    showLeft: "always",
+    leftBelow: 15,
+    ...o,
+  });
+  const order = (o: object = {}) => ({ eventSlug: T.EVENT_SLUG, waveId: "wave-1", priceBani: 4000, quantity: 3, ...o });
+  const holds = async () =>
+    (
+      await db
+        .select({ n: sql<number>`coalesce(sum(${eventTicketHolds.quantity}), 0)::int` })
+        .from(eventTicketHolds)
+        .where(sql`${eventTicketHolds.expiresAt} > now()`)
+    )[0].n;
+  const left = async () => (await T.getEventView(NOW)).waves.find((w) => w.status === "current")?.left;
+
+  test("10 plăți deodată pe ultimele 5 bilete: trece una singură, nu se vinde peste stoc", async () => {
+    await reset();
+    await T.setTicketPlan(plan({ waves: [{ id: "wave-1", priceBani: 4000, seats: 5 }, { id: "wave-2", priceBani: 5000, seats: 70 }, { id: "wave-3", priceBani: 6000, seats: null }], autoAdvance: false }));
+    const { stripe } = fakeStripe();
+    const rs = await Promise.all(Array.from({ length: 10 }, () => T.createTicketCheckout(order(), null, stripe)));
+    assert.equal(rs.filter((r) => r.ok).length, 1);
+    assert.ok(rs.filter((r) => !r.ok).every((r) => !r.ok && r.status === 409));
+    assert.equal(await holds(), 3);
+    assert.equal(await left(), 2);
+    await reset();
+  });
+
+  test("după plată biletele iau locul celor ținute; un loc expirat se eliberează; Stripe căzut nu ține nimic", async () => {
+    await reset();
+    const { stripe, calls } = fakeStripe();
+    assert.ok((await T.createTicketCheckout(order(), null, stripe)).ok);
+    assert.ok((calls.sessions[0].metadata as Record<string, string>).holdId, "sesiunea Stripe știe ce loc ține");
+    const sid = `cs_test_${sessionSeq}`;
+    assert.equal(await left(), 47);
+    await T.fulfilTickets({ ...input(sid, 3) });
+    assert.equal(await holds(), 0, "locul ținut s-a șters la emiterea biletelor");
+    assert.equal(await left(), 47, "3 vândute, nu 6");
+
+    assert.ok((await T.createTicketCheckout(order({ quantity: 2 }), null, stripe)).ok);
+    assert.equal(await left(), 45);
+    await db.update(eventTicketHolds).set({ expiresAt: sql`now() - interval '1 minute'` });
+    assert.equal(await left(), 47, "plata abandonată eliberează locurile");
+
+    const broken = {
+      prices: { list: async () => ({ data: [] }), create: async () => ({ id: "price_x" }) },
+      checkout: { sessions: { create: async () => { throw new Error("stripe down"); } } },
+    } as unknown as StripeLike;
+    await assert.rejects(() => T.createTicketCheckout(order(), null, broken));
+    assert.equal(await holds(), 0);
+    await reset();
+  });
+
+  test("un singur om nu poate ține tot stocul: maximum 20 de bilete în plăți neterminate", async () => {
+    await reset();
+    const { stripe } = fakeStripe();
+    assert.ok((await T.createTicketCheckout(order({ quantity: 10 }), null, stripe, "1.2.3.4")).ok);
+    assert.ok((await T.createTicketCheckout(order({ quantity: 10 }), null, stripe, "1.2.3.4")).ok);
+    const third = await T.createTicketCheckout(order({ quantity: 1 }), null, stripe, "1.2.3.4");
+    assert.ok(!third.ok && third.status === 429);
+    assert.ok((await T.createTicketCheckout(order({ quantity: 1 }), null, stripe, "5.6.7.8")).ok, "alt om poate cumpăra");
+    await reset();
+  });
+
+  test("trecere automată oprită: stocul terminat oprește vânzarea până activează admin-ul wave-ul următor", async () => {
+    await reset();
+    await T.setTicketPlan(plan({ waves: [{ id: "wave-1", priceBani: 4000, seats: 3 }, { id: "wave-2", priceBani: 5000, seats: 70 }, { id: "wave-3", priceBani: 6000, seats: null }], autoAdvance: false }));
+    await T.fulfilTickets(input("cs_test_pauseAAAAAAAA", 3));
+    let ev = await T.getEventView(NOW);
+    assert.equal(ev.sales, "paused");
+    assert.equal(ev.leftVisible, false);
+    const { stripe } = fakeStripe();
+    const r = await T.createTicketCheckout(order({ quantity: 1 }), null, stripe);
+    assert.ok(!r.ok && r.status === 409 && r.error.includes("în curând"));
+    // admin suplimentează stocul
+    await T.setTicketPlan(plan({ waves: [{ id: "wave-1", priceBani: 4000, seats: 5 }, { id: "wave-2", priceBani: 5000, seats: 70 }, { id: "wave-3", priceBani: 6000, seats: null }], autoAdvance: false }));
+    assert.equal(await left(), 2);
+    // sau activează wave 2
+    await T.setTicketPlan(plan({ activeWaveId: "wave-2", autoAdvance: false }));
+    ev = await T.getEventView(NOW);
+    assert.equal(ev.sales, "open");
+    assert.equal(ev.waves.find((w) => w.status === "current")?.id, "wave-2");
+    assert.equal(ev.waves[0].soldOut, false, "wave 1 avea încă bilete: pe pagină scrie Încheiat, nu Vândut");
+    const old = await T.createTicketCheckout(order({ quantity: 1 }), null, stripe);
+    assert.ok(!old.ok && old.status === 409, "nimeni nu mai cumpără la prețul wave-ului închis");
+    assert.ok((await T.createTicketCheckout(order({ waveId: "wave-2", priceBani: 5000, quantity: 1 }), null, stripe)).ok);
+    await reset();
+  });
+
+  test("capacitatea evenimentului limitează și ultimul wave; setarea veche (fără câmpurile noi) se citește la fel", async () => {
+    await reset();
+    await T.setTicketPlan(plan({ activeWaveId: "wave-3", capacity: 12 }));
+    await T.fulfilTickets(input("cs_test_capAAAAAAAAAA", 10));
+    assert.equal(await left(), 2);
+    const { stripe } = fakeStripe();
+    const over = await T.createTicketCheckout(order({ waveId: "wave-3", priceBani: 6000, quantity: 3 }), null, stripe);
+    assert.ok(!over.ok && over.status === 409);
+    assert.ok((await T.createTicketCheckout(order({ waveId: "wave-3", priceBani: 6000, quantity: 2 }), null, stripe)).ok);
+    assert.equal((await T.getEventView(NOW)).sales, "sold_out");
+
+    await reset();
+    await db.insert(appSettings).values({
+      key: `event-waves:${T.EVENT_SLUG}`,
+      value: { waves: plan().waves, showLeft: "below", leftBelow: 9 },
+    });
+    const p = await T.getTicketPlan();
+    assert.equal(p.showLeft, "below", "setarea salvată înainte nu se pierde");
+    assert.equal(p.autoAdvance, true);
+    assert.equal(p.capacity, null);
+    assert.equal(await left(), 50);
     await reset();
   });
 });

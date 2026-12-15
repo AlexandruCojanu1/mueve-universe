@@ -2,8 +2,11 @@ import crypto from "node:crypto";
 import type Stripe from "stripe";
 import { z } from "zod";
 import { and, asc, desc, eq, ilike, isNotNull, isNull, or, sql } from "drizzle-orm";
+import type { PgDatabase } from "drizzle-orm/pg-core";
+import type { PostgresJsQueryResultHKT } from "drizzle-orm/postgres-js";
 import { db } from "@/db";
-import { appSettings, eventTickets } from "@/db/schema";
+import * as schema from "@/db/schema";
+import { appSettings, eventTicketHolds, eventTickets } from "@/db/schema";
 import {
   AdminTicketSchema,
   EventSchema,
@@ -14,10 +17,10 @@ import {
   TicketOrderViewSchema,
   TicketPlanSchema,
   TicketSchema,
+  computeWaves,
   currentWave,
   isLeftVisible,
   tokenFromScan,
-  wavesForSold,
   type AdminTicket,
   type DrawResult,
   type EventState,
@@ -30,6 +33,7 @@ import {
   type TicketOrderView,
   type TicketPlan,
   type Wave,
+  type WaveCounts,
   type WavePlan,
 } from "@/contract/event";
 import { CRACIUN_BASE, WAVE_PLAN } from "@/server/craciun-event";
@@ -44,10 +48,18 @@ export const EVENT_SLUG = CRACIUN_BASE.slug;
 const SALES_KEY = `event-sales:${EVENT_SLUG}`;
 const PLAN_KEY = `event-waves:${EVENT_SLUG}`;
 
+/** Baza de date sau o tranzacție deschisă (aceleași interogări). */
+type Q = PgDatabase<PostgresJsQueryResultHKT, typeof schema>;
+
+/** Cât ține un loc cel care e pe pagina de plată (Stripe închide sesiunea după 35 de minute). */
+export const HOLD_MINUTES = 40;
+/** Câte bilete poate ține deodată, în plăți neterminate, un singur om (după IP). */
+export const MAX_HELD_PER_CLIENT = 20;
+
 // ── Starea vânzării și evenimentul ──
 
-export async function getSalesState(): Promise<EventState> {
-  const [row] = await db
+export async function getSalesState(q: Q = db): Promise<EventState> {
+  const [row] = await q
     .select({ value: appSettings.value })
     .from(appSettings)
     .where(eq(appSettings.key, SALES_KEY))
@@ -73,10 +85,13 @@ export async function countSold(): Promise<number> {
   return r?.n ?? 0;
 }
 
-// ── Prețurile și locurile (din admin) ──
+// ── Gestionare bilete (din admin) ──
 
 export const DEFAULT_PLAN: TicketPlan = {
   waves: WAVE_PLAN.map(({ id, priceBani, seats }) => ({ id, priceBani, seats })),
+  activeWaveId: WAVE_PLAN[0].id,
+  autoAdvance: true,
+  capacity: null,
   showLeft: "always",
   leftBelow: 15,
 };
@@ -86,8 +101,8 @@ function sameWaves(plan: TicketPlan): boolean {
   return plan.waves.length === WAVE_PLAN.length && plan.waves.every((w, i) => w.id === WAVE_PLAN[i].id);
 }
 
-export async function getTicketPlan(): Promise<TicketPlan> {
-  const [row] = await db
+export async function getTicketPlan(q: Q = db): Promise<TicketPlan> {
+  const [row] = await q
     .select({ value: appSettings.value })
     .from(appSettings)
     .where(eq(appSettings.key, PLAN_KEY))
@@ -98,11 +113,12 @@ export async function getTicketPlan(): Promise<TicketPlan> {
 
 export type SavePlanOutcome = { ok: true; plan: TicketPlan } | { ok: false; error: string };
 
+/** Doar admin (verificat în rută). Biletele vândute, facturile și QR-urile nu se ating. */
 export async function setTicketPlan(input: unknown): Promise<SavePlanOutcome> {
   const parsed = TicketPlanSchema.safeParse(input);
   if (!parsed.success) return { ok: false, error: parsed.error.issues[0]?.message ?? "Date greșite." };
   if (!sameWaves(parsed.data)) return { ok: false, error: "Wave-urile nu se pot adăuga sau scoate, doar modifica." };
-  const v = parsed.data;
+  const v: TicketPlan = { ...parsed.data, activeWaveId: parsed.data.activeWaveId ?? WAVE_PLAN[0].id };
   await db
     .insert(appSettings)
     .values({ key: PLAN_KEY, value: v })
@@ -110,17 +126,39 @@ export async function setTicketPlan(input: unknown): Promise<SavePlanOutcome> {
   return { ok: true, plan: v };
 }
 
-/** Planul cu numele wave-urilor, cum îl cere wavesForSold. */
+/** Planul cu numele wave-urilor, cum îl cere computeWaves. */
 export function planWaves(plan: TicketPlan): WavePlan[] {
   return plan.waves.map((w, i) => ({ ...w, name: WAVE_PLAN[i].name }));
 }
 
-/** Evenimentul cum îl vede pagina: wave-ul curent vine din câte bilete s-au emis. */
-export async function getEventView(now = Date.now()): Promise<TicketEvent> {
-  const [state, sold, plan] = await Promise.all([getSalesState(), countSold(), getTicketPlan()]);
-  const sales = now >= Date.parse(CRACIUN_BASE.endsAt) ? "closed" : state.sales;
-  let waves: Wave[] = wavesForSold(planWaves(plan), sold);
-  if (sales !== "open") waves = waves.map((w) => ({ ...w, status: "past", left: null }));
+/** Bilete vândute și ținute (plăți în curs, neexpirate), pe fiecare wave. */
+export async function waveCounts(q: Q = db): Promise<WaveCounts> {
+  const sold = await q
+    .select({ waveId: eventTickets.waveId, n: sql<number>`count(*)::int` })
+    .from(eventTickets)
+    .where(eq(eventTickets.eventSlug, EVENT_SLUG))
+    .groupBy(eventTickets.waveId);
+  const held = await q
+    .select({ waveId: eventTicketHolds.waveId, n: sql<number>`coalesce(sum(${eventTicketHolds.quantity}), 0)::int` })
+    .from(eventTicketHolds)
+    .where(and(eq(eventTicketHolds.eventSlug, EVENT_SLUG), sql`${eventTicketHolds.expiresAt} > now()`))
+    .groupBy(eventTicketHolds.waveId);
+  return {
+    sold: Object.fromEntries(sold.map((r) => [r.waveId, r.n])),
+    held: Object.fromEntries(held.map((r) => [r.waveId, r.n])),
+  };
+}
+
+/** Evenimentul cum îl vede pagina: wave-ul activ, câte mai sunt (din biletele reale), starea vânzării. */
+export async function getEventView(now = Date.now(), q: Q = db): Promise<TicketEvent> {
+  const state = await getSalesState(q);
+  const counts = await waveCounts(q);
+  const plan = await getTicketPlan(q);
+  const computed = computeWaves(planWaves(plan), plan, counts);
+  let sales: TicketEvent["sales"] = now >= Date.parse(CRACIUN_BASE.endsAt) ? "closed" : state.sales;
+  if (sales === "open" && computed.stock !== "open") sales = computed.stock;
+  let waves: Wave[] = computed.waves;
+  if (sales === "closed" || sales === "sold_out") waves = waves.map((w) => ({ ...w, status: "past", left: null }));
   const leftVisible = sales === "open" && isLeftVisible(plan, currentWaveOf(waves)?.left ?? null);
   return EventSchema.parse({ ...CRACIUN_BASE, waves, sales, leftVisible });
 }
@@ -199,7 +237,10 @@ export async function fulfilTickets(input: FulfilInput): Promise<TicketOrderView
   const f = FulfilSchema.parse(input);
   for (let attempt = 0; ; attempt++) {
     try {
-      await db
+      await db.transaction(async (tx) => {
+        // aceeași blocare ca la plată: biletele noi și locul ținut nu se pot număra de două ori sau deloc
+        await tx.execute(sql`select pg_advisory_xact_lock(hashtext(${`tickets:${EVENT_SLUG}`}))`);
+        await tx
         .insert(eventTickets)
         .values(
           Array.from({ length: f.quantity }, (_, i) => ({
@@ -217,6 +258,9 @@ export async function fulfilTickets(input: FulfilInput): Promise<TicketOrderView
           })),
         )
         .onConflictDoNothing({ target: [eventTickets.stripeSessionId, eventTickets.seq] });
+        // biletele iau locul celor ținute pe durata plății
+        await tx.delete(eventTicketHolds).where(eq(eventTicketHolds.stripeSessionId, f.sessionId));
+      });
       break;
     } catch (err) {
       // 23505 pe token/code (aproape imposibil): mai încercăm cu coduri noi
@@ -331,7 +375,7 @@ export async function listTickets(q?: string): Promise<AdminTicket[]> {
 }
 
 export async function getEventStats(): Promise<EventStats> {
-  const plan = await getTicketPlan();
+  const [plan, counts] = await Promise.all([getTicketPlan(), waveCounts()]);
   const rows = await db
     .select({
       waveId: eventTickets.waveId,
@@ -348,6 +392,7 @@ export async function getEventStats(): Promise<EventStats> {
       waveId: w.id,
       seats: w.seats,
       sold: by.get(w.id)?.sold ?? 0,
+      held: counts.held[w.id] ?? 0,
       revenueBani: by.get(w.id)?.revenue ?? 0,
     })),
     sold: rows.reduce((a, r) => a + r.sold, 0),
@@ -400,30 +445,88 @@ async function ticketPrice(stripe: StripeLike, ev: TicketEvent, wave: Wave): Pro
 
 const ALLOWED_ORIGIN = /^(https:\/\/(www\.)?mueve\.ro|http:\/\/localhost:\d{2,5})$/;
 
+type Fail = { ok: false; status: number; error: string };
+const fail = (status: number, error: string): Fail => ({ ok: false, status, error });
+
+/**
+ * Plata: verifică pe server wave-ul, prețul și câte bilete mai sunt, apoi ține locurile cât omul e pe
+ * pagina de plată. Verificarea și ținerea trec una câte una (blocare în baza de date), deci două
+ * plăți deodată nu pot lua aceleași ultime bilete.
+ */
 export async function createTicketCheckout(
   body: unknown,
   originHeader: string | null,
   stripe: StripeLike | null,
+  client: string | null = null,
 ): Promise<CheckoutOutcome> {
   const parsed = TicketOrderSchema.safeParse(body);
-  if (!parsed.success) return { ok: false, status: 400, error: "Comanda nu e validă." };
+  if (!parsed.success) return fail(400, "Comanda nu e validă.");
   const o = parsed.data;
-  if (o.eventSlug !== EVENT_SLUG) return { ok: false, status: 400, error: "Eveniment necunoscut." };
-  const ev = await getEventView();
-  const wave = currentWave(ev);
-  if (ev.sales !== "open" || !wave) return { ok: false, status: 409, error: "Vânzarea biletelor s-a închis." };
-  if (wave.id !== o.waveId || (o.priceBani !== undefined && o.priceBani !== wave.priceBani))
-    return { ok: false, status: 409, error: "Prețul s-a schimbat între timp. Reîncarcă pagina și încearcă din nou." };
-  if (o.quantity > ev.maxPerOrder)
-    return { ok: false, status: 400, error: `Maximum ${ev.maxPerOrder} bilete pe o comandă.` };
-  if (wave.left != null && o.quantity > wave.left)
-    return {
-      ok: false,
-      status: 409,
-      error: `La prețul ăsta mai ${wave.left === 1 ? "este un singur bilet" : `sunt ${wave.left} bilete`}. Alege mai puține.`,
-    };
-  if (!stripe) return { ok: false, status: 503, error: "Plățile nu sunt configurate momentan." };
+  if (o.eventSlug !== EVENT_SLUG) return fail(400, "Eveniment necunoscut.");
+  if (o.quantity > CRACIUN_BASE.maxPerOrder) return fail(400, `Maximum ${CRACIUN_BASE.maxPerOrder} bilete pe o comandă.`);
+  const clientKey = client ? crypto.createHash("sha256").update(client).digest("hex").slice(0, 32) : null;
 
+  const reserved = await db.transaction(async (tx): Promise<Fail | { ok: true; ev: TicketEvent; wave: Wave; holdId: string }> => {
+    await tx.execute(sql`select pg_advisory_xact_lock(hashtext(${`tickets:${EVENT_SLUG}`}))`);
+    const ev = await getEventView(Date.now(), tx);
+    const wave = currentWave(ev);
+    if (ev.sales === "paused") return fail(409, "Biletele din wave-ul ăsta s-au terminat. Următoarele apar aici în curând.");
+    if (ev.sales !== "open" || !wave) return fail(409, "Vânzarea biletelor s-a închis.");
+    if (wave.id !== o.waveId || (o.priceBani !== undefined && o.priceBani !== wave.priceBani))
+      return fail(409, "Prețul s-a schimbat între timp. Reîncarcă pagina și încearcă din nou.");
+    if (wave.left != null && o.quantity > wave.left)
+      return fail(
+        409,
+        `La prețul ăsta mai ${wave.left === 1 ? "este un singur bilet" : `sunt ${wave.left} bilete`}. Alege mai puține.`,
+      );
+    if (!stripe) return fail(503, "Plățile nu sunt configurate momentan.");
+    if (clientKey) {
+      const [mine] = await tx
+        .select({ n: sql<number>`coalesce(sum(${eventTicketHolds.quantity}), 0)::int` })
+        .from(eventTicketHolds)
+        .where(and(eq(eventTicketHolds.clientKey, clientKey), sql`${eventTicketHolds.expiresAt} > now()`));
+      if ((mine?.n ?? 0) + o.quantity > MAX_HELD_PER_CLIENT)
+        return fail(429, "Ai deja plăți începute. Termină-le sau încearcă din nou peste 40 de minute.");
+    }
+    await tx.delete(eventTicketHolds).where(sql`${eventTicketHolds.expiresAt} < now() - interval '1 day'`);
+    const [h] = await tx
+      .insert(eventTicketHolds)
+      .values({
+        eventSlug: EVENT_SLUG,
+        waveId: wave.id,
+        quantity: o.quantity,
+        clientKey,
+        expiresAt: sql`now() + (${HOLD_MINUTES} * interval '1 minute')`,
+      })
+      .returning({ id: eventTicketHolds.id });
+    return { ok: true, ev, wave, holdId: h.id };
+  });
+  if (!reserved.ok) return reserved;
+  const { ev, wave, holdId } = reserved;
+  const release = () => db.delete(eventTicketHolds).where(eq(eventTicketHolds.id, holdId));
+
+  try {
+    const url = await openStripeCheckout(stripe as StripeLike, ev, wave, o.quantity, originHeader, holdId);
+    if (!url) {
+      await release();
+      return fail(502, "Nu am putut deschide plata. Încearcă din nou.");
+    }
+    return { ok: true, url };
+  } catch (err) {
+    await release();
+    throw err;
+  }
+}
+
+async function openStripeCheckout(
+  stripe: StripeLike,
+  ev: TicketEvent,
+  wave: Wave,
+  quantity: number,
+  originHeader: string | null,
+  holdId: string,
+): Promise<string | null> {
+  const o = { quantity };
   const origin = originHeader && ALLOWED_ORIGIN.test(originHeader) ? originHeader : "https://mueve.ro";
   const price = await ticketPrice(stripe, ev, wave);
   const planName = `Bilet ${ev.title} ${ev.subtitle} · ${wave.name}`;
@@ -452,6 +555,7 @@ export async function createTicketCheckout(
       priceBani: String(wave.priceBani),
       quantity: String(o.quantity),
       planName,
+      holdId,
     },
   } satisfies Stripe.Checkout.SessionCreateParams;
 
@@ -471,8 +575,10 @@ export async function createTicketCheckout(
     if (!msg.includes("terms of service")) throw err;
     session = await stripe.checkout.sessions.create(base);
   }
-  if (!session.url) return { ok: false, status: 502, error: "Nu am putut deschide plata. Încearcă din nou." };
-  return { ok: true, url: session.url };
+  if (!session.url) return null;
+  // locul ținut se leagă de sesiune: la plată, biletele îl înlocuiesc (fulfilTickets)
+  await db.update(eventTicketHolds).set({ stripeSessionId: session.id }).where(eq(eventTicketHolds.id, holdId));
+  return session.url;
 }
 
 // ── Giveaway ──

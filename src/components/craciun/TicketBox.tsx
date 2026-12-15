@@ -9,8 +9,19 @@ const lei = (bani: number) => (bani / 100).toLocaleString("ro-RO", { maximumFrac
 
 type Buy = { s: "idle" } | { s: "pending" } | { s: "error"; msg: string };
 
-/** Cardul-bilet: cantitate, total, „Cumpără bilet” (duce la plata Stripe). */
-export default function TicketBox({ event, ended }: { event: TicketEvent; ended: boolean }) {
+/**
+ * Cardul-bilet: cantitate, total, „Cumpără bilet” (duce la plata Stripe).
+ * preview = în admin, ca să vezi cum arată după salvare; butonul nu deschide plata.
+ */
+export default function TicketBox({
+  event,
+  ended,
+  preview = false,
+}: {
+  event: TicketEvent;
+  ended: boolean;
+  preview?: boolean;
+}) {
   const wave = currentWave(event);
   const [qty, setQty] = useState(1);
   const [buy, setBuy] = useState<Buy>({ s: "idle" });
@@ -19,7 +30,7 @@ export default function TicketBox({ event, ended }: { event: TicketEvent; ended:
   const max = Math.max(1, Math.min(event.maxPerOrder, wave?.left ?? event.maxPerOrder));
 
   async function onBuy() {
-    if (!open || !wave || buy.s === "pending") return;
+    if (preview || !open || !wave || buy.s === "pending") return;
     setBuy({ s: "pending" });
     const res = await startTicketCheckout({
       eventSlug: event.slug,
@@ -31,13 +42,16 @@ export default function TicketBox({ event, ended }: { event: TicketEvent; ended:
     window.location.assign(res.url);
   }
 
-  const closedTitle = event.sales === "closed" ? "Vânzarea s-a încheiat" : "Sold out";
+  const closedTitle =
+    event.sales === "closed" ? "Vânzarea s-a încheiat" : event.sales === "paused" ? "Bilete în curând" : "Sold out";
   const closedText =
-    event.sales !== "closed"
-      ? "Toate biletele s-au vândut. Mulțumim!"
-      : ended
-        ? "Petrecerea a avut loc. Ne vedem la următorul eveniment."
-        : "Vânzarea online s-a încheiat. Pentru întrebări, scrie-ne pe email sau sună-ne.";
+    event.sales === "paused"
+      ? "Biletele din wave-ul ăsta s-au terminat. Următoarele apar aici în curând."
+      : event.sales !== "closed"
+        ? "Toate biletele s-au vândut. Mulțumim!"
+        : ended
+          ? "Petrecerea a avut loc. Ne vedem la următorul eveniment."
+          : "Vânzarea online s-a încheiat. Pentru întrebări, scrie-ne pe email sau sună-ne.";
 
   return (
     <div className="xm-ticket" data-state={open ? "open" : "closed"}>

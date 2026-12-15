@@ -11,7 +11,7 @@ import type {
   TicketPlan,
 } from "@/contract/event";
 import { drawGiveaway, resendTicketEmail, saveSalesState } from "@/data/gate";
-import WavePlanCard from "@/components/admin/WavePlanCard";
+import TicketManager from "@/components/admin/TicketManager";
 
 const TZ = "Europe/Bucharest";
 const lei = (b: number) => (b / 100).toLocaleString("ro-RO", { maximumFractionDigits: 2 });
@@ -120,10 +120,12 @@ export default function TicketsBoard({
                         ? ` · mai sunt ${current.left}`
                         : ` (mai sunt ${current.left}, ascuns pe pagină)`
                   }`
-                : "Vânzarea nu e deschisă"}
+                : event.sales === "paused"
+                  ? "Pauză: wave-ul activ nu mai are bilete"
+                  : "Vânzarea nu e deschisă"}
             </div>
             <div className="tk-now-note">
-              Wave-ul se schimbă singur după câte bilete s-au vândut. Prețurile și locurile le schimbi mai jos.
+              Wave-ul activ, prețurile și biletele de vânzare le schimbi mai jos, la Gestionare bilete.
             </div>
           </div>
           <fieldset className="tk-seg">
@@ -144,12 +146,7 @@ export default function TicketsBoard({
         </div>
       </section>
 
-      <WavePlanCard
-        plan={plan}
-        names={Object.fromEntries(event.waves.map((w) => [w.id, w.name]))}
-        sold={stats.sold}
-        salesOpen={event.sales === "open"}
-      />
+      <TicketManager plan={plan} event={event} stats={stats} adminSales={state.sales} />
 
       <section className="tk-stats">
         {stats.waves.map((w) => {
@@ -161,7 +158,9 @@ export default function TicketsBoard({
                 {w.sold}
                 {w.seats != null ? <small> / {w.seats}</small> : null}
               </div>
-              <div className="dash-card-meta">{lei(w.revenueBani)} lei</div>
+              <div className="dash-card-meta">
+                {lei(w.revenueBani)} lei{w.held ? ` · ${w.held} în plată` : ""}
+              </div>
             </div>
           );
         })}

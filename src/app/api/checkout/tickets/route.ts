@@ -23,7 +23,12 @@ export async function POST(req: Request) {
     return NextResponse.json({ error: "Comanda nu e validă." }, { status: 400 });
   }
   try {
-    const res = await createTicketCheckout(body, req.headers.get("origin"), stripeEnabled ? requireStripe() : null);
+    const res = await createTicketCheckout(
+      body,
+      req.headers.get("origin"),
+      stripeEnabled ? requireStripe() : null,
+      clientKey(req, "tickets-hold"),
+    );
     if (!res.ok) return NextResponse.json({ error: res.error }, { status: res.status });
     return NextResponse.json({ url: res.url });
   } catch (err) {

@@ -27,9 +27,9 @@ export const CRACIUN: TicketEvent = {
   ],
   ticketName: "Acces general",
   waves: [
-    { id: "wave-1", name: "Wave 1", priceBani: 4000, seats: 50, status: "current", left: 50 },
-    { id: "wave-2", name: "Wave 2", priceBani: 5000, seats: 70, status: "next", left: null },
-    { id: "wave-3", name: "Wave 3", priceBani: 6000, seats: null, status: "next", left: null },
+    { id: "wave-1", name: "Wave 1", priceBani: 4000, seats: 50, status: "current", left: 50, soldOut: false },
+    { id: "wave-2", name: "Wave 2", priceBani: 5000, seats: 70, status: "next", left: null, soldOut: false },
+    { id: "wave-3", name: "Wave 3", priceBani: 6000, seats: null, status: "next", left: null, soldOut: false },
   ],
   sales: "open",
   maxPerOrder: 10,

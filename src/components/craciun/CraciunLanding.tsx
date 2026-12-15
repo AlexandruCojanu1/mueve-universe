@@ -3,6 +3,7 @@ import { Candy, Check, Gift, Headphones, Percent, Star, Ticket } from "lucide-re
 import { COMPANY } from "@/lib/company";
 import type { EventInclude, TicketEvent } from "@/contract/event";
 import Penguin from "@/components/craciun/Penguin";
+import WaveList from "@/components/craciun/WaveList";
 import TicketBox from "@/components/craciun/TicketBox";
 import Countdown from "@/components/craciun/Countdown";
 import PageChrome from "@/components/craciun/PageChrome";
@@ -36,14 +37,6 @@ const fmtShort = (iso: string) =>
   new Date(iso).toLocaleDateString("ro-RO", { day: "numeric", month: "long", timeZone: TZ });
 const cap = (s: string) => s.charAt(0).toUpperCase() + s.slice(1);
 
-/** „Primele 15 bilete” / „Primele 50 de bilete” (în română, de la 20 în sus apare „de”). */
-function cheapestFirst(seats: number | null): string {
-  if (seats == null) return "Același preț pentru toate biletele.";
-  if (seats === 1) return "Primul bilet e cel mai ieftin, apoi prețul crește.";
-  const r = seats % 100;
-  const de = r === 0 || r >= 20 ? "de " : "";
-  return `Primele ${seats} ${de}bilete sunt cele mai ieftine, apoi prețul crește.`;
-}
 
 /** Puncte de zăpadă cu poziții fixe (aceleași pe server și în browser). */
 function snow(count: number, seed: number) {
@@ -86,7 +79,13 @@ export default function CraciunLanding({ ev, plata }: { ev: TicketEvent; plata?:
   const open = ev.sales === "open" && wave !== null;
   // eslint-disable-next-line react-hooks/purity -- pagina e force-dynamic, ora serverului la cerere
   const ended = Date.now() >= Date.parse(ev.endsAt);
-  const heroCta = open ? "Cumpără bilet" : ev.sales === "sold_out" ? "Bilete sold out" : "Vânzarea s-a încheiat";
+  const heroCta = open
+    ? "Cumpără bilet"
+    : ev.sales === "paused"
+      ? "Bilete în curând"
+      : ev.sales === "sold_out"
+        ? "Bilete sold out"
+        : "Vânzarea s-a încheiat";
   const start = fmtTime(ev.startsAt);
   const day = fmtShort(ev.startsAt);
 
@@ -185,26 +184,7 @@ export default function CraciunLanding({ ev, plata }: { ev: TicketEvent; plata?:
           <div>
             <div className="xm-eyebrow">Bilete</div>
             <h2 className="xm-h2">Alege-ți biletul</h2>
-            <p className="xm-lead">
-              {ev.waves.length} wave-uri. {cheapestFirst(ev.waves[0].seats)}
-            </p>
-            <ul className="xm-waves">
-              {ev.waves.map((w) => (
-                <li key={w.id} className="xm-wave" data-status={w.status}>
-                  <span className="xm-wave-name">{w.name}</span>
-                  <strong>{w.priceBani / 100} lei</strong>
-                  <span className="xm-wave-state">
-                    {w.status === "current"
-                      ? "Acum"
-                      : w.status === "next"
-                        ? "Urmează"
-                        : ev.sales === "closed"
-                          ? "Încheiat"
-                          : "Vândut"}
-                  </span>
-                </li>
-              ))}
-            </ul>
+            <WaveList ev={ev} />
             <div className="xm-eyebrow xm-eyebrow-sm">Biletul include</div>
             <ul className="xm-chips">
               {ev.includes.map((it) => (

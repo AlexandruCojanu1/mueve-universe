@@ -11,11 +11,13 @@ export const WaveSchema = z.object({
   name: z.string().min(1), // „Wave 1”
   priceBani: z.number().int().positive(), // 4000 = 40 lei
   /** câte bilete are wave-ul; null = fără limită (ultimul wave) */
-  seats: z.number().int().positive().nullable(),
+  seats: z.number().int().min(0).nullable(),
   /** past = s-a terminat (vândut sau expirat), current = la vânzare acum, next = urmează */
   status: z.enum(["past", "current", "next"]),
   /** câte bilete mai sunt în wave-ul curent; null la celelalte și la cel fără limită */
   left: z.number().int().min(0).nullable(),
+  /** toate locurile wave-ului s-au vândut (sau sunt în plată); un wave sărit din admin NU e „vândut” */
+  soldOut: z.boolean(),
 });
 
 export const IncludeSchema = z.object({
@@ -49,8 +51,11 @@ export const EventSchema = z.object({
   program: z.array(ProgramItemSchema).min(1),
   ticketName: z.string().min(1), // „Acces general”
   waves: z.array(WaveSchema).min(1),
-  /** open = se vând bilete, sold_out = toate wave-urile vândute, closed = vânzarea s-a încheiat */
-  sales: z.enum(["open", "sold_out", "closed"]),
+  /**
+   * open = se vând bilete, sold_out = toate wave-urile vândute, closed = vânzarea s-a încheiat,
+   * paused = wave-ul activ s-a terminat și trecerea automată e oprită: așteaptă admin-ul
+   */
+  sales: z.enum(["open", "sold_out", "closed", "paused"]),
   maxPerOrder: z.number().int().min(1).max(20),
   /** pagina arată „mai sunt X” la wave-ul curent (ales din admin: mereu, niciodată, doar spre final) */
   leftVisible: z.boolean(),
@@ -75,34 +80,76 @@ export function currentWave(ev: TicketEvent): Wave | null {
   return ev.waves.find((w) => w.status === "current") ?? null;
 }
 
-/** Planul de prețuri: wave-ul se schimbă singur după numărul de bilete emise. */
+/** Un wave din plan, cu numele lui. */
 export type WavePlan = { id: string; name: string; priceBani: number; seats: number | null };
 
-export function wavesForSold(plan: readonly WavePlan[], sold: number): Wave[] {
-  let before = 0;
-  let found = false;
-  return plan.map((w) => {
-    const end = w.seats == null ? Number.POSITIVE_INFINITY : before + w.seats;
-    let status: Wave["status"];
-    let left: number | null = null;
-    if (found) status = "next";
-    else if (sold >= end) status = "past";
-    else {
-      status = "current";
-      found = true;
-      left = w.seats == null ? null : end - sold;
+/** Câte bilete are fiecare wave: vândute (emise după plată) și ținute (oameni pe pagina de plată). */
+export type WaveCounts = { sold: Record<string, number>; held: Record<string, number> };
+
+export type WaveOptions = { activeWaveId?: string; autoAdvance: boolean; capacity: number | null };
+
+/**
+ * Wave-ul curent și câte bilete mai sunt, din plan și din biletele reale.
+ * - pornește de la wave-ul activ ales în admin;
+ * - dacă s-a terminat și trecerea automată e pornită, merge la următorul care mai are locuri;
+ * - dacă e oprită, vânzarea stă (paused) până suplimentează admin-ul sau activează alt wave;
+ * - capacitatea evenimentului (dacă e setată) limitează tot.
+ */
+export function computeWaves(
+  plan: readonly WavePlan[],
+  opts: WaveOptions,
+  c: WaveCounts,
+): { waves: Wave[]; stock: "open" | "paused" | "sold_out" } {
+  const n = (r: Record<string, number>, id: string) => r[id] ?? 0;
+  const sum = (r: Record<string, number>) => Object.values(r).reduce((a, x) => a + x, 0);
+  const capLeft = opts.capacity == null ? Infinity : Math.max(0, opts.capacity - sum(c.sold) - sum(c.held));
+  const waveLeft = (w: WavePlan) =>
+    w.seats == null ? Infinity : Math.max(0, w.seats - n(c.sold, w.id) - n(c.held, w.id));
+  const active = Math.max(
+    0,
+    plan.findIndex((w) => w.id === opts.activeWaveId),
+  );
+
+  let cur = -1;
+  if (capLeft > 0) {
+    for (let i = active; i < plan.length; i++) {
+      if (waveLeft(plan[i]) > 0) {
+        cur = i;
+        break;
+      }
+      if (!opts.autoAdvance) break;
     }
-    before = end;
-    return { id: w.id, name: w.name, priceBani: w.priceBani, seats: w.seats, status, left };
+  }
+  const stock = cur >= 0 ? "open" : capLeft > 0 && !opts.autoAdvance ? "paused" : "sold_out";
+
+  const waves = plan.map((w, i): Wave => {
+    let status: Wave["status"];
+    if (cur >= 0) status = i < cur ? "past" : i === cur ? "current" : "next";
+    else if (stock === "paused") status = i <= active ? "past" : "next";
+    else status = "past";
+    const l = Math.min(waveLeft(w), capLeft);
+    return {
+      id: w.id,
+      name: w.name,
+      priceBani: w.priceBani,
+      seats: w.seats,
+      status,
+      left: i === cur && Number.isFinite(l) ? l : null,
+      soldOut: waveLeft(w) === 0,
+    };
   });
+  return { waves, stock };
 }
 
 /**
- * Prețurile și locurile, setate din /admin/bilete. Wave-urile rămân aceleași (biletele și Stripe
- * țin de id), se schimbă doar prețul și câte locuri are fiecare. Ultimul wave e fără limită,
- * prețurile cresc de la un wave la altul, ca textul de pe pagină să rămână adevărat.
+ * Setările de bilete din /admin/bilete („Gestionare bilete”). Wave-urile rămân aceleași (biletele și
+ * Stripe țin de id); se schimbă prețul, câte bilete are fiecare, wave-ul activ, trecerea automată,
+ * capacitatea și când apare „mai sunt X”. Prețurile cresc de la un wave la altul, ca textul de pe
+ * pagină („prețul crește”) să rămână adevărat. Câmpurile noi au valori implicite, ca o setare
+ * salvată înainte să se citească la fel.
  */
 export const MIN_PRICE_BANI = 200; // Stripe nu ia plăți în lei sub 2 lei
+export const MAX_SEATS = 10_000;
 
 const BAD_PLAN = "Datele trimise nu sunt bune. Reîncarcă pagina.";
 
@@ -114,11 +161,12 @@ const PlanWaveSchema = z.object(
       .int()
       .min(MIN_PRICE_BANI, "Prețul minim e 2 lei.")
       .max(100_000, "Prețul maxim e 1000 de lei."),
+    /** câte bilete se pun la vânzare în wave; null = fără limită (doar ultimul: restul până la capacitate) */
     seats: z
-      .number({ error: "Scrie câte locuri are wave-ul." })
-      .int("Locurile sunt un număr întreg.")
-      .min(1, "Un wave are cel puțin un loc.")
-      .max(10_000, "Maximum 10000 de locuri.")
+      .number({ error: "Scrie câte bilete are wave-ul." })
+      .int("Biletele sunt un număr întreg.")
+      .min(0, "Numărul de bilete nu poate fi negativ.")
+      .max(MAX_SEATS, "Maximum 10000 de bilete.")
       .nullable(),
   },
   { error: BAD_PLAN },
@@ -128,6 +176,18 @@ export const TicketPlanSchema = z
   .object(
     {
       waves: z.array(PlanWaveSchema, { error: BAD_PLAN }).min(1, BAD_PLAN).max(10, BAD_PLAN),
+      /** wave-ul de la care pornește vânzarea; lipsă = primul */
+      activeWaveId: z.string({ error: BAD_PLAN }).min(1, BAD_PLAN).optional(),
+      /** când se termină wave-ul activ: true = trece singur la următorul, false = vânzarea stă */
+      autoAdvance: z.boolean({ error: BAD_PLAN }).default(true),
+      /** câte bilete încap la eveniment, în total; null = fără limită */
+      capacity: z
+        .number({ error: "Scrie capacitatea ca număr." })
+        .int("Capacitatea e un număr întreg.")
+        .min(1, "Capacitatea e cel puțin 1.")
+        .max(100_000, "Capacitatea e prea mare.")
+        .nullable()
+        .default(null),
       /** always = mereu „mai sunt X”, never = niciodată, below = doar când mai sunt cel mult leftBelow */
       showLeft: z.enum(["always", "never", "below"], { error: "Alege când apare „mai sunt X”." }),
       leftBelow: z
@@ -141,13 +201,11 @@ export const TicketPlanSchema = z
   .superRefine((p, ctx) => {
     p.waves.forEach((w, i) => {
       const last = i === p.waves.length - 1;
-      if (last && w.seats !== null)
-        ctx.addIssue({ code: "custom", path: ["waves", i, "seats"], message: "Ultimul wave nu are limită de locuri." });
       if (!last && w.seats === null)
         ctx.addIssue({
           code: "custom",
           path: ["waves", i, "seats"],
-          message: `Wave ${i + 1} are nevoie de un număr de locuri.`,
+          message: `Wave ${i + 1} are nevoie de un număr de bilete (doar ultimul poate fi fără limită).`,
         });
       if (i > 0 && w.priceBani <= p.waves[i - 1].priceBani)
         ctx.addIssue({
@@ -156,8 +214,10 @@ export const TicketPlanSchema = z
           message: `Wave ${i + 1} trebuie să coste mai mult decât Wave ${i}.`,
         });
     });
+    if (p.activeWaveId !== undefined && !p.waves.some((w) => w.id === p.activeWaveId))
+      ctx.addIssue({ code: "custom", path: ["activeWaveId"], message: BAD_PLAN });
   });
-export type TicketPlan = z.infer<typeof TicketPlanSchema>;
+export type TicketPlan = z.output<typeof TicketPlanSchema>;
 
 /** Arată pagina „mai sunt X”? Doar la un wave cu limită, după alegerea din admin. */
 export function isLeftVisible(plan: Pick<TicketPlan, "showLeft" | "leftBelow">, left: number | null): boolean {
@@ -216,8 +276,10 @@ export const EventStatsSchema = z.object({
   waves: z.array(
     z.object({
       waveId: z.string(),
-      seats: z.number().int().positive().nullable(),
+      seats: z.number().int().min(0).nullable(),
       sold: z.number().int().min(0),
+      /** bilete ținute acum: oameni pe pagina de plată (se eliberează singure după 40 de minute) */
+      held: z.number().int().min(0),
       revenueBani: z.number().int().min(0),
     }),
   ),

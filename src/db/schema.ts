@@ -451,3 +451,22 @@ export const eventTickets = pgTable(
     index("event_tickets_event_idx").on(t.eventSlug),
   ],
 );
+
+/**
+ * Locuri ținute cât omul e pe pagina de plată Stripe (35 de minute), ca două plăți în paralel
+ * să nu vândă aceleași bilete. Expiră singure după expires_at; la plată se șterg (biletele le iau locul).
+ */
+export const eventTicketHolds = pgTable(
+  "event_ticket_holds",
+  {
+    id: uuid("id").primaryKey().defaultRandom(),
+    eventSlug: text("event_slug").notNull(),
+    waveId: text("wave_id").notNull(),
+    quantity: integer("quantity").notNull(),
+    clientKey: text("client_key"), // hash din IP, ca un singur om să nu țină tot stocul
+    stripeSessionId: text("stripe_session_id").unique(),
+    expiresAt: timestamp("expires_at").notNull(),
+    createdAt: timestamp("created_at").defaultNow().notNull(),
+  },
+  (t) => [index("event_ticket_holds_event_exp_idx").on(t.eventSlug, t.expiresAt)],
+);
