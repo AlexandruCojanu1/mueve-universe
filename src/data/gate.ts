@@ -1,4 +1,11 @@
-import { DrawResultSchema, ScanResultSchema, type DrawResult, type EventState, type ScanResult } from "@/contract/event";
+import {
+  DrawResultSchema,
+  ScanResultSchema,
+  type DrawResult,
+  type EventState,
+  type ScanResult,
+  type TicketPlan,
+} from "@/contract/event";
 
 /** Poarta: trimite ce a citit camera (sau codul scris) și primește verdictul. */
 export async function scanTicket(raw: string): Promise<ScanResult> {
@@ -20,6 +27,20 @@ export async function saveSalesState(state: EventState): Promise<void> {
     body: JSON.stringify(state),
   });
   if (!res.ok) throw new Error("Nu am putut salva. Încearcă din nou.");
+}
+
+/** Admin: prețurile și locurile wave-urilor. Mesajul de eroare vine de la server (ex. „Prețul minim e 2 lei.”). */
+export async function saveTicketPlan(plan: TicketPlan): Promise<void> {
+  const res = await fetch("/api/admin/tickets/waves", {
+    method: "POST",
+    headers: { "content-type": "application/json" },
+    body: JSON.stringify(plan),
+  });
+  if (res.status === 403) throw new Error("Nu mai ești logat ca admin. Intră din nou în cont.");
+  if (!res.ok) {
+    const data = (await res.json().catch(() => ({}))) as { error?: string };
+    throw new Error(data.error || "Nu am putut salva. Încearcă din nou.");
+  }
 }
 
 /** Admin: extrage câștigătorul la giveaway. */

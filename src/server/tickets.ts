@@ -12,8 +12,10 @@ import {
   ScanResultSchema,
   TicketOrderSchema,
   TicketOrderViewSchema,
+  TicketPlanSchema,
   TicketSchema,
   currentWave,
+  isLeftVisible,
   tokenFromScan,
   wavesForSold,
   type AdminTicket,
@@ -26,7 +28,9 @@ import {
   type Ticket,
   type TicketEvent,
   type TicketOrderView,
+  type TicketPlan,
   type Wave,
+  type WavePlan,
 } from "@/contract/event";
 import { CRACIUN_BASE, WAVE_PLAN } from "@/server/craciun-event";
 
@@ -38,6 +42,7 @@ import { CRACIUN_BASE, WAVE_PLAN } from "@/server/craciun-event";
 
 export const EVENT_SLUG = CRACIUN_BASE.slug;
 const SALES_KEY = `event-sales:${EVENT_SLUG}`;
+const PLAN_KEY = `event-waves:${EVENT_SLUG}`;
 
 // ── Starea vânzării și evenimentul ──
 
@@ -68,13 +73,60 @@ export async function countSold(): Promise<number> {
   return r?.n ?? 0;
 }
 
+// ── Prețurile și locurile (din admin) ──
+
+export const DEFAULT_PLAN: TicketPlan = {
+  waves: WAVE_PLAN.map(({ id, priceBani, seats }) => ({ id, priceBani, seats })),
+  showLeft: "always",
+  leftBelow: 15,
+};
+
+/** Același șir de wave-uri ca în WAVE_PLAN, în aceeași ordine (biletele și Stripe țin de id). */
+function sameWaves(plan: TicketPlan): boolean {
+  return plan.waves.length === WAVE_PLAN.length && plan.waves.every((w, i) => w.id === WAVE_PLAN[i].id);
+}
+
+export async function getTicketPlan(): Promise<TicketPlan> {
+  const [row] = await db
+    .select({ value: appSettings.value })
+    .from(appSettings)
+    .where(eq(appSettings.key, PLAN_KEY))
+    .limit(1);
+  const parsed = TicketPlanSchema.safeParse(row?.value);
+  return parsed.success && sameWaves(parsed.data) ? parsed.data : DEFAULT_PLAN;
+}
+
+export type SavePlanOutcome = { ok: true; plan: TicketPlan } | { ok: false; error: string };
+
+export async function setTicketPlan(input: unknown): Promise<SavePlanOutcome> {
+  const parsed = TicketPlanSchema.safeParse(input);
+  if (!parsed.success) return { ok: false, error: parsed.error.issues[0]?.message ?? "Date greșite." };
+  if (!sameWaves(parsed.data)) return { ok: false, error: "Wave-urile nu se pot adăuga sau scoate, doar modifica." };
+  const v = parsed.data;
+  await db
+    .insert(appSettings)
+    .values({ key: PLAN_KEY, value: v })
+    .onConflictDoUpdate({ target: appSettings.key, set: { value: v, updatedAt: new Date() } });
+  return { ok: true, plan: v };
+}
+
+/** Planul cu numele wave-urilor, cum îl cere wavesForSold. */
+export function planWaves(plan: TicketPlan): WavePlan[] {
+  return plan.waves.map((w, i) => ({ ...w, name: WAVE_PLAN[i].name }));
+}
+
 /** Evenimentul cum îl vede pagina: wave-ul curent vine din câte bilete s-au emis. */
 export async function getEventView(now = Date.now()): Promise<TicketEvent> {
-  const [state, sold] = await Promise.all([getSalesState(), countSold()]);
+  const [state, sold, plan] = await Promise.all([getSalesState(), countSold(), getTicketPlan()]);
   const sales = now >= Date.parse(CRACIUN_BASE.endsAt) ? "closed" : state.sales;
-  let waves: Wave[] = wavesForSold(WAVE_PLAN, sold);
+  let waves: Wave[] = wavesForSold(planWaves(plan), sold);
   if (sales !== "open") waves = waves.map((w) => ({ ...w, status: "past", left: null }));
-  return EventSchema.parse({ ...CRACIUN_BASE, waves, sales });
+  const leftVisible = sales === "open" && isLeftVisible(plan, currentWaveOf(waves)?.left ?? null);
+  return EventSchema.parse({ ...CRACIUN_BASE, waves, sales, leftVisible });
+}
+
+function currentWaveOf(waves: Wave[]): Wave | null {
+  return waves.find((w) => w.status === "current") ?? null;
 }
 
 // ── Bilete: rând din baza de date → contract ──
@@ -279,6 +331,7 @@ export async function listTickets(q?: string): Promise<AdminTicket[]> {
 }
 
 export async function getEventStats(): Promise<EventStats> {
+  const plan = await getTicketPlan();
   const rows = await db
     .select({
       waveId: eventTickets.waveId,
@@ -291,7 +344,7 @@ export async function getEventStats(): Promise<EventStats> {
     .groupBy(eventTickets.waveId);
   const by = new Map(rows.map((r) => [r.waveId, r]));
   return {
-    waves: WAVE_PLAN.map((w) => ({
+    waves: plan.waves.map((w) => ({
       waveId: w.id,
       seats: w.seats,
       sold: by.get(w.id)?.sold ?? 0,
@@ -359,10 +412,16 @@ export async function createTicketCheckout(
   const ev = await getEventView();
   const wave = currentWave(ev);
   if (ev.sales !== "open" || !wave) return { ok: false, status: 409, error: "Vânzarea biletelor s-a închis." };
-  if (wave.id !== o.waveId)
+  if (wave.id !== o.waveId || (o.priceBani !== undefined && o.priceBani !== wave.priceBani))
     return { ok: false, status: 409, error: "Prețul s-a schimbat între timp. Reîncarcă pagina și încearcă din nou." };
   if (o.quantity > ev.maxPerOrder)
     return { ok: false, status: 400, error: `Maximum ${ev.maxPerOrder} bilete pe o comandă.` };
+  if (wave.left != null && o.quantity > wave.left)
+    return {
+      ok: false,
+      status: 409,
+      error: `La prețul ăsta mai ${wave.left === 1 ? "este un singur bilet" : `sunt ${wave.left} bilete`}. Alege mai puține.`,
+    };
   if (!stripe) return { ok: false, status: 503, error: "Plățile nu sunt configurate momentan." };
 
   const origin = originHeader && ALLOWED_ORIGIN.test(originHeader) ? originHeader : "https://mueve.ro";

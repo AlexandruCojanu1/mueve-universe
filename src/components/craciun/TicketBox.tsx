@@ -15,12 +15,18 @@ export default function TicketBox({ event, ended }: { event: TicketEvent; ended:
   const [qty, setQty] = useState(1);
   const [buy, setBuy] = useState<Buy>({ s: "idle" });
   const open = event.sales === "open" && wave !== null;
-  const max = event.maxPerOrder;
+  // nu vindem la prețul ăsta mai multe bilete decât mai sunt în wave
+  const max = Math.max(1, Math.min(event.maxPerOrder, wave?.left ?? event.maxPerOrder));
 
   async function onBuy() {
     if (!open || !wave || buy.s === "pending") return;
     setBuy({ s: "pending" });
-    const res = await startTicketCheckout({ eventSlug: event.slug, waveId: wave.id, quantity: qty });
+    const res = await startTicketCheckout({
+      eventSlug: event.slug,
+      waveId: wave.id,
+      priceBani: wave.priceBani,
+      quantity: Math.min(qty, max),
+    });
     if (!res.ok) return setBuy({ s: "error", msg: res.error });
     window.location.assign(res.url);
   }
@@ -39,7 +45,7 @@ export default function TicketBox({ event, ended }: { event: TicketEvent; ended:
         <div>
           <div className="xm-ticket-name">{event.ticketName}</div>
           <div className="xm-ticket-sub">
-            {open && wave ? `${wave.name}${wave.left != null ? ` · mai sunt ${wave.left}` : ""}` : closedTitle}
+            {open && wave ? `${wave.name}${event.leftVisible && wave.left != null ? ` · mai sunt ${wave.left}` : ""}` : closedTitle}
           </div>
         </div>
         {open && wave ? (
@@ -76,7 +82,13 @@ export default function TicketBox({ event, ended }: { event: TicketEvent; ended:
               <strong>{lei(wave.priceBani * qty)} lei</strong>
             </div>
           </div>
-          {qty >= max ? <p className="xm-ticket-max">Maximum {max} bilete pe o comandă.</p> : null}
+          {qty >= max ? (
+            <p className="xm-ticket-max">
+              {max < event.maxPerOrder
+                ? `La prețul ăsta mai ${max === 1 ? "este un bilet" : `sunt ${max} bilete`}.`
+                : `Maximum ${max} bilete pe o comandă.`}
+            </p>
+          ) : null}
           <button
             type="button"
             className="xm-btn xm-btn-block"

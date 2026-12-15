@@ -6,6 +6,7 @@ import type {
   OrderLookup,
   Ticket,
   TicketOrderView,
+  TicketPlan,
 } from "@/contract/event";
 import { FIXTURE_ORDERS } from "@/fixtures/tickets";
 import {
@@ -14,6 +15,7 @@ import {
   getOrder,
   getSalesState,
   getTicketByToken,
+  getTicketPlan as plan,
   latestOrder,
   listTickets as list,
 } from "@/server/tickets";
@@ -43,6 +45,10 @@ export async function getGiveaway(): Promise<GiveawayState> {
 
 export async function getEventState(): Promise<EventState> {
   return getSalesState();
+}
+
+export async function getTicketPlan(): Promise<TicketPlan> {
+  return plan();
 }
 
 /** Previzualizarea mailului din admin: ultima comandă reală, altfel comanda de probă (doar afișare). */

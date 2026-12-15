@@ -36,6 +36,15 @@ const fmtShort = (iso: string) =>
   new Date(iso).toLocaleDateString("ro-RO", { day: "numeric", month: "long", timeZone: TZ });
 const cap = (s: string) => s.charAt(0).toUpperCase() + s.slice(1);
 
+/** „Primele 15 bilete” / „Primele 50 de bilete” (în română, de la 20 în sus apare „de”). */
+function cheapestFirst(seats: number | null): string {
+  if (seats == null) return "Același preț pentru toate biletele.";
+  if (seats === 1) return "Primul bilet e cel mai ieftin, apoi prețul crește.";
+  const r = seats % 100;
+  const de = r === 0 || r >= 20 ? "de " : "";
+  return `Primele ${seats} ${de}bilete sunt cele mai ieftine, apoi prețul crește.`;
+}
+
 /** Puncte de zăpadă cu poziții fixe (aceleași pe server și în browser). */
 function snow(count: number, seed: number) {
   let s = seed;
@@ -177,7 +186,7 @@ export default function CraciunLanding({ ev, plata }: { ev: TicketEvent; plata?:
             <div className="xm-eyebrow">Bilete</div>
             <h2 className="xm-h2">Alege-ți biletul</h2>
             <p className="xm-lead">
-              {ev.waves.length} wave-uri. Primele {ev.waves[0].seats} de bilete sunt cele mai ieftine, apoi prețul crește.
+              {ev.waves.length} wave-uri. {cheapestFirst(ev.waves[0].seats)}
             </p>
             <ul className="xm-waves">
               {ev.waves.map((w) => (

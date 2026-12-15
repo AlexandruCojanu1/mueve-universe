@@ -1,8 +1,17 @@
 "use client";
 import { useState } from "react";
 import { useRouter } from "next/navigation";
-import type { AdminTicket, EventState, EventStats, GiveawayState, GiveawayWinner, TicketEvent } from "@/contract/event";
+import type {
+  AdminTicket,
+  EventState,
+  EventStats,
+  GiveawayState,
+  GiveawayWinner,
+  TicketEvent,
+  TicketPlan,
+} from "@/contract/event";
 import { drawGiveaway, resendTicketEmail, saveSalesState } from "@/data/gate";
+import WavePlanCard from "@/components/admin/WavePlanCard";
 
 const TZ = "Europe/Bucharest";
 const lei = (b: number) => (b / 100).toLocaleString("ro-RO", { maximumFractionDigits: 2 });
@@ -23,6 +32,7 @@ export default function TicketsBoard({
   tickets,
   q,
   giveaway,
+  plan,
 }: {
   event: TicketEvent;
   state: EventState;
@@ -30,6 +40,7 @@ export default function TicketsBoard({
   tickets: AdminTicket[];
   q: string;
   giveaway: GiveawayState;
+  plan: TicketPlan;
 }) {
   const router = useRouter();
   const [sales, setSales] = useState(state.sales);
@@ -102,10 +113,18 @@ export default function TicketsBoard({
             <div className="tk-now-label">Pe pagină acum</div>
             <div className="tk-now-value">
               {current
-                ? `${current.name} · ${lei(current.priceBani)} lei${current.left != null ? ` · mai sunt ${current.left}` : ""}`
+                ? `${current.name} · ${lei(current.priceBani)} lei${
+                    current.left == null
+                      ? ""
+                      : event.leftVisible
+                        ? ` · mai sunt ${current.left}`
+                        : ` (mai sunt ${current.left}, ascuns pe pagină)`
+                  }`
                 : "Vânzarea nu e deschisă"}
             </div>
-            <div className="tk-now-note">Wave-ul se schimbă singur: 50 la 40 lei, 70 la 50 lei, restul la 60 lei.</div>
+            <div className="tk-now-note">
+              Wave-ul se schimbă singur după câte bilete s-au vândut. Prețurile și locurile le schimbi mai jos.
+            </div>
           </div>
           <fieldset className="tk-seg">
             <legend>Stare</legend>
@@ -124,6 +143,13 @@ export default function TicketsBoard({
           {saved ? <span role="status">{saved}</span> : null}
         </div>
       </section>
+
+      <WavePlanCard
+        plan={plan}
+        names={Object.fromEntries(event.waves.map((w) => [w.id, w.name]))}
+        sold={stats.sold}
+        salesOpen={event.sales === "open"}
+      />
 
       <section className="tk-stats">
         {stats.waves.map((w) => {

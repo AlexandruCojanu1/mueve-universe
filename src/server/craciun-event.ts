@@ -11,7 +11,7 @@ export const WAVE_PLAN: readonly WavePlan[] = [
   { id: "wave-3", name: "Wave 3", priceBani: 6000, seats: null },
 ];
 
-export const CRACIUN_BASE: Omit<TicketEvent, "waves" | "sales"> = {
+export const CRACIUN_BASE: Omit<TicketEvent, "waves" | "sales" | "leftVisible"> = {
   slug: "petrecere-de-craciun",
   title: "Petrecere de Crăciun",
   subtitle: "la patinoar",

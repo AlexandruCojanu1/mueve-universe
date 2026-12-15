@@ -33,6 +33,7 @@ export const CRACIUN: TicketEvent = {
   ],
   sales: "open",
   maxPerOrder: 10,
+  leftVisible: true,
 };
 
 /** Stările de verificat în faza 1, alese cu ?stare= pe pagină. */

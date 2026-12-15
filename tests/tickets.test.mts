@@ -23,7 +23,7 @@ const { sql } = await import("drizzle-orm");
 
 async function reset() {
   await db.delete(eventTickets);
-  await db.delete(appSettings).where(sql`${appSettings.key} like 'event-sales:%'`);
+  await db.delete(appSettings).where(sql`${appSettings.key} like 'event-sales:%' or ${appSettings.key} like 'event-waves:%'`);
 }
 
 const input = (sessionId: string, quantity = 3) => ({
@@ -207,7 +207,10 @@ describe("plata", () => {
     assert.ok(!(await T.createTicketCheckout("gunoi", null, stripe)).ok);
     assert.equal(calls.sessions.length, 0);
 
-    const ok = await T.createTicketCheckout(order({ priceBani: 1 }), "https://evil.example", stripe);
+    const stale = await T.createTicketCheckout(order({ priceBani: 1 }), null, stripe);
+    assert.ok(!stale.ok && stale.status === 409);
+    assert.equal(calls.sessions.length, 0);
+    const ok = await T.createTicketCheckout(order({}), "https://evil.example", stripe);
     assert.ok(ok.ok);
     const s = calls.sessions[0];
     assert.equal((calls.prices[0] as { unit_amount: number }).unit_amount, 4000);
@@ -243,5 +246,109 @@ describe("giveaway", () => {
     const g = await T.getGiveaway();
     assert.equal(g.eligible, 0);
     assert.equal(g.winners.length, 3);
+  });
+});
+
+describe("prețuri și locuri din admin", () => {
+  const NOW = Date.parse("2026-12-14T12:00:00Z");
+  const plan = (o: object = {}) => ({
+    waves: [
+      { id: "wave-1", priceBani: 4000, seats: 50 },
+      { id: "wave-2", priceBani: 5000, seats: 70 },
+      { id: "wave-3", priceBani: 6000, seats: null },
+    ],
+    showLeft: "always",
+    leftBelow: 15,
+    ...o,
+  });
+
+  test("fără plan salvat, pagina rămâne exact ca înainte", async () => {
+    await reset();
+    assert.deepEqual(await T.getTicketPlan(), T.DEFAULT_PLAN);
+    const ev = await T.getEventView(NOW);
+    const cur = ev.waves.find((w) => w.status === "current");
+    assert.equal(`${cur?.id}:${cur?.priceBani}:${cur?.left}`, "wave-1:4000:50");
+    assert.equal(ev.leftVisible, true);
+  });
+
+  test("locuri mai puține la wave 1: trece pe wave 2, cu prețul nou până în Stripe", async () => {
+    await reset();
+    await T.fulfilTickets(input("cs_test_planAAAAAAAAAA", 10));
+    const r = await T.setTicketPlan(
+      plan({
+        waves: [
+          { id: "wave-1", priceBani: 4000, seats: 8 },
+          { id: "wave-2", priceBani: 5500, seats: 5 },
+          { id: "wave-3", priceBani: 6500, seats: null },
+        ],
+      }),
+    );
+    assert.ok(r.ok);
+    const ev = await T.getEventView(NOW);
+    const cur = ev.waves.find((w) => w.status === "current");
+    assert.equal(`${cur?.id}:${cur?.priceBani}:${cur?.left}`, "wave-2:5500:3");
+    assert.equal(ev.waves[0].status, "past");
+    const stats = await T.getEventStats();
+    assert.deepEqual(
+      stats.waves.map((w) => w.seats),
+      [8, 5, null],
+    );
+
+    const { stripe, calls } = fakeStripe();
+    const order = (o: object) => ({ eventSlug: T.EVENT_SLUG, waveId: "wave-2", quantity: 2, ...o });
+    const old = await T.createTicketCheckout(order({ priceBani: 5000 }), null, stripe);
+    assert.ok(!old.ok && old.status === 409, "prețul văzut înainte de schimbare e refuzat");
+    const tooMany = await T.createTicketCheckout(order({ quantity: 4 }), null, stripe);
+    assert.ok(!tooMany.ok && tooMany.status === 409 && tooMany.error.includes("3 bilete"));
+    assert.equal(calls.sessions.length, 0);
+    const ok = await T.createTicketCheckout(order({ priceBani: 5500, quantity: 3 }), null, stripe);
+    assert.ok(ok.ok);
+    assert.equal((calls.prices[0] as { unit_amount: number }).unit_amount, 5500);
+    assert.equal(calls.sessions[0].metadata?.priceBani, "5500");
+    await reset();
+  });
+
+  test("„mai sunt X”: mereu, niciodată, doar sub prag", async () => {
+    await reset();
+    await T.setTicketPlan(plan({ showLeft: "never" }));
+    let ev = await T.getEventView(NOW);
+    assert.equal(ev.leftVisible, false);
+    assert.equal(ev.waves.find((w) => w.status === "current")?.left, 50, "cifra adevărată rămâne pentru plată");
+    await T.setTicketPlan(plan({ showLeft: "below", leftBelow: 15 }));
+    assert.equal((await T.getEventView(NOW)).leftVisible, false);
+    await T.fulfilTickets(input("cs_test_leftAAAAAAAAAA", 10));
+    await T.fulfilTickets(input("cs_test_leftBBBBBBBBBB", 10));
+    await T.fulfilTickets(input("cs_test_leftCCCCCCCCCC", 10));
+    await T.fulfilTickets(input("cs_test_leftDDDDDDDDDD", 5));
+    ev = await T.getEventView(NOW);
+    assert.equal(ev.waves.find((w) => w.status === "current")?.left, 15);
+    assert.equal(ev.leftVisible, true);
+    await T.setSalesState({ sales: "closed" });
+    assert.equal((await T.getEventView(NOW)).leftVisible, false);
+    await reset();
+  });
+
+  test("planuri greșite nu se salvează și nu schimbă pagina", async () => {
+    await reset();
+    const bad = [
+      plan({ waves: [{ id: "wave-1", priceBani: 4000, seats: 50 }, { id: "wave-2", priceBani: 5000, seats: null }, { id: "wave-3", priceBani: 6000, seats: null }] }),
+      plan({ waves: [{ id: "wave-1", priceBani: 4000, seats: 50 }, { id: "wave-2", priceBani: 5000, seats: 70 }, { id: "wave-3", priceBani: 6000, seats: 10 }] }),
+      plan({ waves: [{ id: "wave-1", priceBani: 5000, seats: 50 }, { id: "wave-2", priceBani: 5000, seats: 70 }, { id: "wave-3", priceBani: 6000, seats: null }] }),
+      plan({ waves: [{ id: "wave-1", priceBani: 100, seats: 50 }, { id: "wave-2", priceBani: 5000, seats: 70 }, { id: "wave-3", priceBani: 6000, seats: null }] }),
+      plan({ waves: [{ id: "wave-1", priceBani: 4000, seats: 0 }, { id: "wave-2", priceBani: 5000, seats: 70 }, { id: "wave-3", priceBani: 6000, seats: null }] }),
+      plan({ waves: [{ id: "wave-1", priceBani: 4000, seats: 50 }, { id: "wave-x", priceBani: 5000, seats: 70 }, { id: "wave-3", priceBani: 6000, seats: null }] }),
+      plan({ waves: [{ id: "wave-1", priceBani: 4000, seats: 50 }, { id: "wave-2", priceBani: 5000, seats: null }] }),
+      plan({ showLeft: "uneori" }),
+      plan({ leftBelow: 0 }),
+      "gunoi",
+      null,
+    ];
+    for (const b of bad) {
+      const r = await T.setTicketPlan(b);
+      assert.ok(!r.ok, JSON.stringify(b));
+      assert.ok(r.error.length > 3 && !/invalid|expected/i.test(r.error), r.error);
+    }
+    assert.deepEqual(await T.getTicketPlan(), T.DEFAULT_PLAN);
+    await reset();
   });
 });
