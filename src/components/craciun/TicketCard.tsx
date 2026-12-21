@@ -1,5 +1,5 @@
 import Link from "next/link";
-import type { Ticket, TicketEvent } from "@/contract/event";
+import { INVITE_WAVE, type Ticket, type TicketEvent } from "@/contract/event";
 import { qrSvg, ticketUrl } from "@/lib/ticket-qr";
 
 const TZ = "Europe/Bucharest";
@@ -44,7 +44,7 @@ export default async function TicketCard({
         </div>
         <div>
           <dt>Bilet</dt>
-          <dd>{event.ticketName} · {wave?.name ?? ticket.waveId}</dd>
+          <dd>{event.ticketName} · {wave?.name ?? (ticket.waveId === INVITE_WAVE ? "Invitație" : ticket.waveId)}</dd>
         </div>
         <div>
           <dt>Stare</dt>

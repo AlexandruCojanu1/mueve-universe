@@ -24,7 +24,11 @@ const { sql } = await import("drizzle-orm");
 async function reset() {
   await db.delete(eventTickets);
   await db.delete(eventTicketHolds);
-  await db.delete(appSettings).where(sql`${appSettings.key} like 'event-sales:%' or ${appSettings.key} like 'event-waves:%'`);
+  await db
+    .delete(appSettings)
+    .where(
+      sql`${appSettings.key} like 'event-sales:%' or ${appSettings.key} like 'event-waves:%' or ${appSettings.key} like 'event-codes:%'`,
+    );
 }
 
 const input = (sessionId: string, quantity = 3) => ({
@@ -52,15 +56,45 @@ function paidSession(id: string, over: Partial<Stripe.Checkout.Session> = {}): S
 
 let sessionSeq = 0;
 
-/** Stripe fals: ține minte ce s-a cerut, nu iese pe internet. */
-function fakeStripe(existing: object[] = []) {
-  const calls: { prices: unknown[]; sessions: Stripe.Checkout.SessionCreateParams[] } = { prices: [], sessions: [] };
+/** Stripe fals: ține minte ce s-a cerut, nu iese pe internet. failPromoAt = a câta creare de cod cade. */
+function fakeStripe(existing: object[] = [], opts: { failPromoAt?: number } = {}) {
+  const calls = {
+    prices: [] as unknown[],
+    sessions: [] as Stripe.Checkout.SessionCreateParams[],
+    coupons: [] as Stripe.CouponCreateParams[],
+    promos: [] as Stripe.PromotionCodeCreateParams[],
+    promoUpdates: [] as [string, Stripe.PromotionCodeUpdateParams][],
+  };
+  const couponIds = new Set<string>();
+  let promoAttempts = 0;
   const stripe = {
     prices: {
       list: async () => ({ data: existing }),
-      create: async (p: unknown) => {
+      create: async (p: Stripe.PriceCreateParams) => {
         calls.prices.push(p);
-        return { id: "price_test" };
+        return { id: "price_test", product: `prod_${p.metadata?.wave ?? "x"}` };
+      },
+    },
+    coupons: {
+      retrieve: async (id: string) => {
+        if (couponIds.has(id)) return { id };
+        throw Object.assign(new Error("No such coupon"), { code: "resource_missing" });
+      },
+      create: async (p: Stripe.CouponCreateParams) => {
+        calls.coupons.push(p);
+        couponIds.add(p.id as string);
+        return { id: p.id };
+      },
+    },
+    promotionCodes: {
+      create: async (p: Stripe.PromotionCodeCreateParams) => {
+        if (++promoAttempts === opts.failPromoAt) throw new Error("Stripe căzut");
+        calls.promos.push(p);
+        return { id: `promo_${calls.promos.length}` };
+      },
+      update: async (id: string, p: Stripe.PromotionCodeUpdateParams) => {
+        calls.promoUpdates.push([id, p]);
+        return { id };
       },
     },
     checkout: {
@@ -539,5 +573,195 @@ describe("stoc real: bilete ținute la plată, pauză, salt manual, capacitate",
     assert.equal(p.capacity, null);
     assert.equal(await left(), 50);
     await reset();
+  });
+});
+
+describe("invitații", () => {
+  const noStripe = async () => {
+    throw new Error("invitațiile nu ating Stripe");
+  };
+
+  test("preț 0, fără Stripe și fără mail; nu iau din wave, intră în capacitate, la poartă și la giveaway", async () => {
+    await reset();
+    const before = await T.getEventView();
+    const r = await T.createInvite({ name: "  Ioana Pop ", quantity: 3 });
+    assert.ok(r.ok);
+    assert.match(r.sessionId, /^inv_[A-Za-z0-9_-]{24}$/);
+
+    const look = await T.getOrder(r.sessionId, noStripe);
+    assert.equal(look.status, "ready");
+    assert.ok(look.status === "ready");
+    assert.equal(look.order.tickets.length, 3);
+    assert.equal(look.order.buyerName, "Ioana Pop");
+    assert.ok(look.order.tickets.every((t) => t.priceBani === 0 && t.waveId === "invitatie" && t.buyerEmail === ""));
+
+    const after = await T.getEventView();
+    assert.deepEqual(
+      after.waves.map((w) => [w.status, w.left]),
+      before.waves.map((w) => [w.status, w.left]),
+    );
+    const stats = await T.getEventStats();
+    assert.equal(stats.sold, 0);
+    assert.equal(stats.invites, 3);
+    assert.ok(stats.waves.every((w) => w.sold === 0 && w.revenueBani === 0));
+    assert.equal(await T.countSold(), 0);
+    assert.equal(await T.latestOrder(), null);
+
+    await T.setTicketPlan({ ...T.DEFAULT_PLAN, capacity: 5 });
+    assert.equal((await T.getEventView()).waves.find((w) => w.status === "current")?.left, 2);
+
+    const code = look.order.tickets[0].code;
+    assert.equal((await T.scanTicket(code, null)).status, "ok");
+    assert.equal((await T.scanTicket(code, null)).status, "used");
+    assert.equal((await T.getGiveaway()).eligible, 1);
+  });
+
+  test("date greșite și linkuri greșite", async () => {
+    await reset();
+    for (const bad of [{ name: "A", quantity: 1 }, { name: "Ana", quantity: 0 }, { name: "Ana", quantity: 21 }, { name: "Ana" }, "gunoi", null]) {
+      assert.equal((await T.createInvite(bad)).ok, false);
+    }
+    assert.equal((await db.select().from(eventTickets)).length, 0);
+    assert.equal((await T.getOrder("inv_x", noStripe)).status, "not_found");
+    assert.equal((await T.getOrder(`inv_${"a".repeat(24)}`, noStripe)).status, "not_found");
+    assert.equal((await T.getOrder("inv_<script>alert(1)</script>xxxxxxxxxx", noStripe)).status, "not_found");
+  });
+});
+
+describe("coduri de reducere", () => {
+  const order = { eventSlug: T.EVENT_SLUG, waveId: "wave-1", quantity: 1 };
+  const code = (c: string, over: object = {}) => ({ code: c, percent: 30, afterSold: 0, active: true, ...over });
+  const live = async () => (await T.getPromoCodes()).codes.map((c) => [c.code, c.live]);
+
+  test("pornite din admin, cu prag de bilete plătite; cuponul doar pe biletele; câmpul de cod doar cât merge unul", async () => {
+    await reset();
+    const { stripe, calls } = fakeStripe();
+    const v0 = await T.getPromoCodes();
+    assert.deepEqual(
+      v0.codes.map((c) => [c.code, c.percent, c.afterSold, c.active, c.live]),
+      [
+        ["30MUEVE", 30, 0, false, false],
+        ["MERRYMUEVE", 30, 0, false, false],
+      ],
+    );
+    await T.createTicketCheckout(order, null, stripe);
+    assert.equal(calls.sessions.at(-1)?.allow_promotion_codes, undefined);
+
+    const r1 = await T.savePromoCodes([code(" 30mueve "), code("MERRYMUEVE", { afterSold: 2 })], stripe);
+    assert.ok(r1.ok);
+    assert.deepEqual(await live(), [
+      ["30MUEVE", true],
+      ["MERRYMUEVE", false],
+    ]);
+    assert.equal(calls.coupons.length, 1);
+    const c = calls.coupons[0];
+    assert.equal(c.id, "mueve-bilete-30MUEVE-30");
+    assert.equal(c.percent_off, 30);
+    assert.deepEqual(c.applies_to?.products?.sort(), ["prod_wave-1", "prod_wave-2", "prod_wave-3"]);
+    assert.deepEqual(calls.promos[0].promotion, { type: "coupon", coupon: "mueve-bilete-30MUEVE-30" });
+    assert.equal(calls.promos[0].code, "30MUEVE");
+    await T.createTicketCheckout(order, null, stripe);
+    assert.equal(calls.sessions.at(-1)?.allow_promotion_codes, true);
+
+    // pragul: invitațiile nu se numără, biletele plătite da
+    await T.createInvite({ name: "Ioana", quantity: 5 });
+    await T.refreshPromoCodes(stripe);
+    assert.deepEqual((await live())[1], ["MERRYMUEVE", false]);
+    await T.fulfilTickets(input("cs_test_prag", 2));
+    await T.refreshPromoCodes(stripe);
+    assert.deepEqual((await live())[1], ["MERRYMUEVE", true]);
+    assert.equal(calls.promos.length, 2);
+
+    // fără schimbări: niciun apel la Stripe
+    const n = calls.promos.length + calls.promoUpdates.length + calls.coupons.length;
+    await T.refreshPromoCodes(stripe);
+    await T.savePromoCodes([code("30MUEVE"), code("MERRYMUEVE", { afterSold: 2 })], stripe);
+    assert.equal(calls.promos.length + calls.promoUpdates.length + calls.coupons.length, n);
+
+    // oprite din admin: se opresc în Stripe, câmpul de cod dispare
+    const off = await T.savePromoCodes([code("30MUEVE", { active: false }), code("MERRYMUEVE", { active: false, afterSold: 2 })], stripe);
+    assert.ok(off.ok);
+    assert.deepEqual(calls.promoUpdates.slice(-2), [
+      ["promo_1", { active: false }],
+      ["promo_2", { active: false }],
+    ]);
+    await T.createTicketCheckout(order, null, stripe);
+    assert.equal(calls.sessions.at(-1)?.allow_promotion_codes, undefined);
+
+    // repornit: același cod din Stripe, fără cupon nou
+    await T.savePromoCodes([code("30MUEVE"), code("MERRYMUEVE", { active: false })], stripe);
+    assert.deepEqual(calls.promoUpdates.at(-1), ["promo_1", { active: true }]);
+    assert.equal(calls.promos.length, 2);
+
+    // procent schimbat: codul vechi se oprește, merge unul nou pe cuponul de 20%
+    await T.savePromoCodes([code("30MUEVE", { percent: 20 }), code("MERRYMUEVE", { active: false })], stripe);
+    assert.deepEqual(calls.promoUpdates.at(-1), ["promo_1", { active: false }]);
+    assert.equal(calls.coupons.at(-1)?.id, "mueve-bilete-30MUEVE-20");
+    assert.equal(calls.promos.at(-1)?.code, "30MUEVE");
+
+    // scos din listă cât merge: se oprește în Stripe și dispare
+    const out = await T.savePromoCodes([code("MERRYMUEVE", { active: false })], stripe);
+    assert.ok(out.ok);
+    assert.deepEqual(calls.promoUpdates.at(-1), ["promo_3", { active: false }]);
+    assert.deepEqual(await live(), [["MERRYMUEVE", false]]);
+  });
+
+  test("date greșite nu se salvează; fără Stripe doar codurile oprite; Stripe căzut nu dublează codurile", async () => {
+    await reset();
+    const { stripe, calls } = fakeStripe([], { failPromoAt: 2 });
+    for (const bad of [
+      [code("30 MUEVE")],
+      [code("AB")],
+      [code("ABC", { percent: 95 })],
+      [code("ABC", { percent: 0 })],
+      [code("ABC", { afterSold: -1 })],
+      [code("ABC"), code("abc", { percent: 20 })],
+      "gunoi",
+    ]) {
+      const r = await T.savePromoCodes(bad, stripe);
+      assert.ok(!r.ok && r.status === 400);
+    }
+    assert.equal(calls.coupons.length + calls.promos.length, 0);
+
+    assert.ok((await T.savePromoCodes([code("ABC", { active: false })], null)).ok);
+    const noStripe = await T.savePromoCodes([code("ABC")], null);
+    assert.ok(!noStripe.ok && noStripe.status === 502);
+
+    const half = await T.savePromoCodes([code("UNU"), code("DOI")], stripe);
+    assert.ok(!half.ok && half.status === 502);
+    assert.deepEqual(await live(), [
+      ["UNU", true],
+      ["DOI", false],
+    ]);
+    const again = await T.savePromoCodes([code("UNU"), code("DOI")], stripe);
+    assert.ok(again.ok);
+    assert.deepEqual(
+      calls.promos.map((p) => p.code),
+      ["UNU", "DOI"],
+    );
+  });
+
+  test("plata cu cod: biletul ține prețul plătit și codul; factura ia suma din Stripe", async () => {
+    await reset();
+    const s = paidSession("cs_test_cu_cod", {
+      amount_total: 7000,
+      total_details: { amount_discount: 3000, amount_shipping: 0, amount_tax: 0 },
+      discounts: [{ coupon: "mueve-bilete-30MUEVE-30", promotion_code: "promo_1" }],
+    } as Partial<Stripe.Checkout.Session>);
+    const f = T.fulfilInputFromSession(s);
+    assert.equal(f?.priceBani, 3500);
+    assert.equal(f?.promoCode, "30MUEVE");
+    const plain = T.fulfilInputFromSession(
+      paidSession("cs_test_fara_cod", { amount_total: 10000, total_details: { amount_discount: 0 } } as Partial<Stripe.Checkout.Session>),
+    );
+    assert.equal(plain?.priceBani, 5000);
+    assert.equal(plain?.promoCode, null);
+
+    await T.fulfilTickets(f as NonNullable<typeof f>);
+    const stats = await T.getEventStats();
+    assert.equal(stats.waves.find((w) => w.waveId === "wave-2")?.revenueBani, 7000);
+    assert.equal(stats.waves.find((w) => w.waveId === "wave-2")?.sold, 2);
+    const rows = await T.listTickets("Mihai");
+    assert.ok(rows.length === 2 && rows.every((t) => t.promoCode === "30MUEVE" && t.priceBani === 3500));
   });
 });

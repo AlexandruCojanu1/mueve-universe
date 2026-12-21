@@ -2,6 +2,7 @@
 import { useState } from "react";
 import { useRouter } from "next/navigation";
 import {
+  INVITE_WAVE,
   TicketPlanSchema,
   computeWaves,
   isLeftVisible,
@@ -54,7 +55,8 @@ function planKey(p: TicketPlan): string {
 function draftEvent(event: TicketEvent, plan: TicketPlan, stats: EventStats, adminSales: EventState["sales"]) {
   const names = Object.fromEntries(event.waves.map((w) => [w.id, w.name]));
   const counts = {
-    sold: Object.fromEntries(stats.waves.map((w) => [w.waveId, w.sold])),
+    // invitațiile nu iau din wave-uri, dar intră în capacitate (ca pe server)
+    sold: { ...Object.fromEntries(stats.waves.map((w) => [w.waveId, w.sold])), [INVITE_WAVE]: stats.invites },
     held: Object.fromEntries(stats.waves.map((w) => [w.waveId, w.held])),
   };
   const c = computeWaves(
@@ -143,7 +145,7 @@ export default function TicketManager({
   const totalSold = stats.waves.reduce((a, w) => a + w.sold, 0);
   const totalHeld = stats.waves.reduce((a, w) => a + w.held, 0);
   const capNum = intOrNull(d.capacity);
-  const capOver = capNum != null && Number.isFinite(capNum) && capNum < totalSold + totalHeld;
+  const capOver = capNum != null && Number.isFinite(capNum) && capNum < totalSold + totalHeld + stats.invites;
 
   function patch(p: Partial<Draft>) {
     setD((x) => ({ ...x, ...p }));
@@ -293,7 +295,8 @@ export default function TicketManager({
       </label>
       {capOver ? (
         <p className="tk-give-err">
-          S-au vândut deja {totalSold + totalHeld} bilete (cu cele în plată); cu capacitatea asta vânzarea se oprește.
+          S-au dat deja {totalSold + totalHeld + stats.invites} bilete (cu cele în plată și invitațiile); cu capacitatea
+          asta vânzarea se oprește.
         </p>
       ) : null}
 

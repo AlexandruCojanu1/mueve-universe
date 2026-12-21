@@ -127,6 +127,13 @@
       "when": 1797300000000,
       "tag": "0017_event_ticket_holds",
       "breakpoints": true
+    },
+    {
+      "idx": 18,
+      "version": "7",
+      "when": 1797303600000,
+      "tag": "0018_event_tickets_invites_codes",
+      "breakpoints": true
     }
   ]
 }

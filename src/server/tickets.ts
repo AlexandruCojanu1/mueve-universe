@@ -1,7 +1,7 @@
 import crypto from "node:crypto";
 import type Stripe from "stripe";
 import { z } from "zod";
-import { and, asc, desc, eq, ilike, isNotNull, isNull, or, sql } from "drizzle-orm";
+import { and, asc, desc, eq, ilike, isNotNull, isNull, ne, or, sql } from "drizzle-orm";
 import type { PgDatabase } from "drizzle-orm/pg-core";
 import type { PostgresJsQueryResultHKT } from "drizzle-orm/postgres-js";
 import { db } from "@/db";
@@ -12,6 +12,10 @@ import {
   EventSchema,
   EventStateSchema,
   GiveawayWinnerSchema,
+  INVITE_WAVE,
+  InviteSchema,
+  PromoCodeSchema,
+  PromoCodesSchema,
   ScanResultSchema,
   TicketOrderSchema,
   TicketOrderViewSchema,
@@ -19,6 +23,7 @@ import {
   TicketSchema,
   computeWaves,
   currentWave,
+  isInviteSession,
   isLeftVisible,
   tokenFromScan,
   type AdminTicket,
@@ -27,6 +32,8 @@ import {
   type GiveawayState,
   type EventStats,
   type OrderLookup,
+  type PromoCode,
+  type PromoCodesView,
   type ScanResult,
   type Ticket,
   type TicketEvent,
@@ -47,6 +54,7 @@ import { CRACIUN_BASE, WAVE_PLAN } from "@/server/craciun-event";
 export const EVENT_SLUG = CRACIUN_BASE.slug;
 const SALES_KEY = `event-sales:${EVENT_SLUG}`;
 const PLAN_KEY = `event-waves:${EVENT_SLUG}`;
+const CODES_KEY = `event-codes:${EVENT_SLUG}`;
 
 /** Baza de date sau o tranzacție deschisă (aceleași interogări). */
 type Q = PgDatabase<PostgresJsQueryResultHKT, typeof schema>;
@@ -77,11 +85,12 @@ export async function setSalesState(state: EventState): Promise<EventState> {
   return v;
 }
 
-export async function countSold(): Promise<number> {
-  const [r] = await db
+/** Bilete plătite (invitațiile nu se numără): cu ele se compară pragul codurilor de reducere. */
+export async function countSold(q: Q = db): Promise<number> {
+  const [r] = await q
     .select({ n: sql<number>`count(*)::int` })
     .from(eventTickets)
-    .where(eq(eventTickets.eventSlug, EVENT_SLUG));
+    .where(and(eq(eventTickets.eventSlug, EVENT_SLUG), ne(eventTickets.waveId, INVITE_WAVE)));
   return r?.n ?? 0;
 }
 
@@ -221,13 +230,55 @@ export const FulfilSchema = z.object({
   sessionId: z.string().min(1),
   eventSlug: z.string().min(1),
   waveId: z.string().min(1),
+  /** cât s-a plătit pe un bilet (cu reducerea, dacă a scris un cod) */
   priceBani: z.number().int().positive(),
   quantity: z.number().int().min(1).max(20),
   buyerName: z.string().min(1).max(120),
   buyerEmail: z.string().min(3).max(200),
   buyerPhone: z.string().max(40).nullable(),
+  promoCode: z.string().max(20).nullable().optional(),
 });
 export type FulfilInput = z.infer<typeof FulfilSchema>;
+
+type Issue = Omit<FulfilInput, "priceBani" | "buyerEmail"> & { priceBani: number; buyerEmail: string };
+
+/** Scrie biletele unei comenzi (plătită sau invitație). Idempotent: (sesiune, seq) e unic. */
+async function issueTickets(f: Issue): Promise<void> {
+  for (let attempt = 0; ; attempt++) {
+    try {
+      await db.transaction(async (tx) => {
+        // aceeași blocare ca la plată: biletele noi și locul ținut nu se pot număra de două ori sau deloc
+        await tx.execute(sql`select pg_advisory_xact_lock(hashtext(${`tickets:${EVENT_SLUG}`}))`);
+        await tx
+          .insert(eventTickets)
+          .values(
+            Array.from({ length: f.quantity }, (_, i) => ({
+              eventSlug: f.eventSlug,
+              stripeSessionId: f.sessionId,
+              seq: i + 1,
+              ofCount: f.quantity,
+              waveId: f.waveId,
+              priceBani: f.priceBani,
+              buyerName: f.buyerName,
+              buyerEmail: f.buyerEmail,
+              buyerPhone: f.buyerPhone,
+              promoCode: f.promoCode ?? null,
+              token: crypto.randomBytes(18).toString("base64url"),
+              code: newCode(),
+            })),
+          )
+          .onConflictDoNothing({ target: [eventTickets.stripeSessionId, eventTickets.seq] });
+        // biletele iau locul celor ținute pe durata plății
+        await tx.delete(eventTicketHolds).where(eq(eventTicketHolds.stripeSessionId, f.sessionId));
+      });
+      return;
+    } catch (err) {
+      // 23505 pe token/code (aproape imposibil): mai încercăm cu coduri noi
+      if ((err as { code?: string })?.code === "23505" && attempt < 3) continue;
+      throw err;
+    }
+  }
+}
 
 /**
  * Emite biletele unei plăți. Idempotent: webhook-ul Stripe și pagina de după plată
@@ -235,41 +286,35 @@ export type FulfilInput = z.infer<typeof FulfilSchema>;
  */
 export async function fulfilTickets(input: FulfilInput): Promise<TicketOrderView> {
   const f = FulfilSchema.parse(input);
-  for (let attempt = 0; ; attempt++) {
-    try {
-      await db.transaction(async (tx) => {
-        // aceeași blocare ca la plată: biletele noi și locul ținut nu se pot număra de două ori sau deloc
-        await tx.execute(sql`select pg_advisory_xact_lock(hashtext(${`tickets:${EVENT_SLUG}`}))`);
-        await tx
-        .insert(eventTickets)
-        .values(
-          Array.from({ length: f.quantity }, (_, i) => ({
-            eventSlug: f.eventSlug,
-            stripeSessionId: f.sessionId,
-            seq: i + 1,
-            ofCount: f.quantity,
-            waveId: f.waveId,
-            priceBani: f.priceBani,
-            buyerName: f.buyerName,
-            buyerEmail: f.buyerEmail,
-            buyerPhone: f.buyerPhone,
-            token: crypto.randomBytes(18).toString("base64url"),
-            code: newCode(),
-          })),
-        )
-        .onConflictDoNothing({ target: [eventTickets.stripeSessionId, eventTickets.seq] });
-        // biletele iau locul celor ținute pe durata plății
-        await tx.delete(eventTicketHolds).where(eq(eventTicketHolds.stripeSessionId, f.sessionId));
-      });
-      break;
-    } catch (err) {
-      // 23505 pe token/code (aproape imposibil): mai încercăm cu coduri noi
-      if ((err as { code?: string })?.code === "23505" && attempt < 3) continue;
-      throw err;
-    }
-  }
+  await issueTickets(f);
   return orderView(await rowsForSession(f.sessionId));
 }
+
+export type InviteOutcome = { ok: true; sessionId: string } | { ok: false; error: string };
+
+/**
+ * Admin: invitații (bilete cu preț 0, fără plată, fără mail și fără factură). Nu iau din locurile
+ * wave-urilor; intră în capacitatea evenimentului și la giveaway, ca orice bilet scanat.
+ */
+export async function createInvite(input: unknown): Promise<InviteOutcome> {
+  const parsed = InviteSchema.safeParse(input);
+  if (!parsed.success) return { ok: false, error: parsed.error.issues[0]?.message ?? "Date greșite." };
+  const sessionId = `inv_${crypto.randomBytes(18).toString("base64url")}`;
+  await issueTickets({
+    sessionId,
+    eventSlug: EVENT_SLUG,
+    waveId: INVITE_WAVE,
+    priceBani: 0,
+    quantity: parsed.data.quantity,
+    buyerName: parsed.data.name,
+    buyerEmail: "",
+    buyerPhone: null,
+  });
+  return { ok: true, sessionId };
+}
+
+/** Cuponul codurilor noastre are id-ul mueve-bilete-<COD>-<procent>; de aici luăm codul scris la plată. */
+const COUPON_ID = /^mueve-bilete-([A-Z0-9]{3,20})-\d{1,2}$/;
 
 /** Datele pentru fulfilTickets dintr-o sesiune Stripe plătită (metadata pusă de noi la checkout). */
 export function fulfilInputFromSession(s: Stripe.Checkout.Session): FulfilInput | null {
@@ -278,15 +323,21 @@ export function fulfilInputFromSession(s: Stripe.Checkout.Session): FulfilInput 
   if (!email) return null;
   const name =
     s.custom_fields?.find((f) => f.key === "nume")?.text?.value?.trim() || s.customer_details?.name || email;
+  const quantity = Number(s.metadata.quantity);
+  // cu un cod de reducere, biletul costă cât s-a plătit (reducerea e pe toată comanda, la fel pe fiecare bilet)
+  const discounted = (s.total_details?.amount_discount ?? 0) > 0 && s.amount_total != null;
+  const coupon = s.discounts?.[0]?.coupon;
+  const couponId = typeof coupon === "string" ? coupon : coupon?.id;
   return FulfilSchema.parse({
     sessionId: s.id,
     eventSlug: s.metadata.eventSlug,
     waveId: s.metadata.waveId,
-    priceBani: Number(s.metadata.priceBani),
-    quantity: Number(s.metadata.quantity),
+    priceBani: discounted ? Math.round((s.amount_total as number) / quantity) : Number(s.metadata.priceBani),
+    quantity,
     buyerName: name.slice(0, 120),
     buyerEmail: email,
     buyerPhone: s.customer_details?.phone ?? null,
+    promoCode: discounted ? (couponId?.match(COUPON_ID)?.[1] ?? null) : null,
   });
 }
 
@@ -295,9 +346,12 @@ export async function getOrder(
   sessionId: string,
   retrieve: (id: string) => Promise<Stripe.Checkout.Session | null>,
 ): Promise<OrderLookup> {
-  if (!/^cs_(live|test)_[A-Za-z0-9]{10,200}$/.test(sessionId)) return { status: "not_found" };
+  const invite = isInviteSession(sessionId);
+  if (invite ? !/^inv_[A-Za-z0-9_-]{20,40}$/.test(sessionId) : !/^cs_(live|test)_[A-Za-z0-9]{10,200}$/.test(sessionId))
+    return { status: "not_found" };
   const rows = await rowsForSession(sessionId);
   if (rows.length > 0) return { status: "ready", order: orderView(rows) };
+  if (invite) return { status: "not_found" };
   const s = await retrieve(sessionId);
   if (!s || s.metadata?.kind !== "ticket") return { status: "not_found" };
   const input = fulfilInputFromSession(s);
@@ -371,7 +425,9 @@ export async function listTickets(q?: string): Promise<AdminTicket[]> {
     )
     .orderBy(desc(eventTickets.createdAt), asc(eventTickets.seq))
     .limit(1000);
-  return rows.map((r) => AdminTicketSchema.parse({ ...toTicket(r), sessionId: r.stripeSessionId }));
+  return rows.map((r) =>
+    AdminTicketSchema.parse({ ...toTicket(r), sessionId: r.stripeSessionId, promoCode: r.promoCode }),
+  );
 }
 
 export async function getEventStats(): Promise<EventStats> {
@@ -395,7 +451,8 @@ export async function getEventStats(): Promise<EventStats> {
       held: counts.held[w.id] ?? 0,
       revenueBani: by.get(w.id)?.revenue ?? 0,
     })),
-    sold: rows.reduce((a, r) => a + r.sold, 0),
+    sold: rows.reduce((a, r) => a + (r.waveId === INVITE_WAVE ? 0 : r.sold), 0),
+    invites: by.get(INVITE_WAVE)?.sold ?? 0,
     used: rows.reduce((a, r) => a + r.used, 0),
   };
 }
@@ -405,7 +462,7 @@ export async function latestOrder(): Promise<TicketOrderView | null> {
   const [r] = await db
     .select({ s: eventTickets.stripeSessionId })
     .from(eventTickets)
-    .where(eq(eventTickets.eventSlug, EVENT_SLUG))
+    .where(and(eq(eventTickets.eventSlug, EVENT_SLUG), ne(eventTickets.waveId, INVITE_WAVE)))
     .orderBy(desc(eventTickets.createdAt))
     .limit(1);
   return r ? orderView(await rowsForSession(r.s)) : null;
@@ -415,14 +472,20 @@ export async function latestOrder(): Promise<TicketOrderView | null> {
 
 export type CheckoutOutcome = { ok: true; url: string } | { ok: false; status: number; error: string };
 
-export type StripeLike = Pick<Stripe, "prices" | "checkout">;
+export type StripeLike = Pick<Stripe, "prices" | "checkout" | "coupons" | "promotionCodes">;
 
-async function ticketPrice(stripe: StripeLike, ev: TicketEvent, wave: Wave): Promise<string> {
+type PriceRef = { id: string; product: string };
+const priceRef = (p: Stripe.Price): PriceRef => ({
+  id: p.id,
+  product: typeof p.product === "string" ? p.product : p.product.id,
+});
+
+async function ticketPrice(stripe: StripeLike, ev: TicketEvent, wave: Wave): Promise<PriceRef> {
   const lookupKey = `mueve_${ev.slug}_${wave.id}`;
   const find = async () =>
     (await stripe.prices.list({ lookup_keys: [lookupKey], active: true, limit: 1 })).data[0];
   const current = await find();
-  if (current && current.unit_amount === wave.priceBani) return current.id;
+  if (current && current.unit_amount === wave.priceBani) return priceRef(current);
   try {
     const price = await stripe.prices.create({
       currency: "ron",
@@ -434,11 +497,11 @@ async function ticketPrice(stripe: StripeLike, ev: TicketEvent, wave: Wave): Pro
         : { product_data: { name: `Bilet ${ev.title} ${ev.subtitle} · ${wave.name}` } }),
       metadata: { event: ev.slug, wave: wave.id },
     });
-    return price.id;
+    return priceRef(price);
   } catch (err) {
     // două prime cumpărări în aceeași secundă: cealaltă a creat deja prețul
     const again = await find();
-    if (again && again.unit_amount === wave.priceBani) return again.id;
+    if (again && again.unit_amount === wave.priceBani) return priceRef(again);
     throw err;
   }
 }
@@ -466,7 +529,8 @@ export async function createTicketCheckout(
   if (o.quantity > CRACIUN_BASE.maxPerOrder) return fail(400, `Maximum ${CRACIUN_BASE.maxPerOrder} bilete pe o comandă.`);
   const clientKey = client ? crypto.createHash("sha256").update(client).digest("hex").slice(0, 32) : null;
 
-  const reserved = await db.transaction(async (tx): Promise<Fail | { ok: true; ev: TicketEvent; wave: Wave; holdId: string }> => {
+  type Reserved = Fail | { ok: true; ev: TicketEvent; wave: Wave; holdId: string; codes: boolean };
+  const reserved = await db.transaction(async (tx): Promise<Reserved> => {
     await tx.execute(sql`select pg_advisory_xact_lock(hashtext(${`tickets:${EVENT_SLUG}`}))`);
     const ev = await getEventView(Date.now(), tx);
     const wave = currentWave(ev);
@@ -499,14 +563,15 @@ export async function createTicketCheckout(
         expiresAt: sql`now() + (${HOLD_MINUTES} * interval '1 minute')`,
       })
       .returning({ id: eventTicketHolds.id });
-    return { ok: true, ev, wave, holdId: h.id };
+    const codes = (await readCodes(tx)).some((c) => c.live);
+    return { ok: true, ev, wave, holdId: h.id, codes };
   });
   if (!reserved.ok) return reserved;
-  const { ev, wave, holdId } = reserved;
+  const { ev, wave, holdId, codes } = reserved;
   const release = () => db.delete(eventTicketHolds).where(eq(eventTicketHolds.id, holdId));
 
   try {
-    const url = await openStripeCheckout(stripe as StripeLike, ev, wave, o.quantity, originHeader, holdId);
+    const url = await openStripeCheckout(stripe as StripeLike, ev, wave, o.quantity, originHeader, holdId, codes);
     if (!url) {
       await release();
       return fail(502, "Nu am putut deschide plata. Încearcă din nou.");
@@ -525,10 +590,11 @@ async function openStripeCheckout(
   quantity: number,
   originHeader: string | null,
   holdId: string,
+  codes: boolean,
 ): Promise<string | null> {
   const o = { quantity };
   const origin = originHeader && ALLOWED_ORIGIN.test(originHeader) ? originHeader : "https://mueve.ro";
-  const price = await ticketPrice(stripe, ev, wave);
+  const { id: price } = await ticketPrice(stripe, ev, wave);
   const planName = `Bilet ${ev.title} ${ev.subtitle} · ${wave.name}`;
   const base = {
     mode: "payment",
@@ -544,6 +610,8 @@ async function openStripeCheckout(
       },
     ],
     billing_address_collection: "auto",
+    // câmpul de cod apare pe pagina Stripe doar cât merge măcar un cod din admin
+    ...(codes ? { allow_promotion_codes: true } : {}),
     expires_at: Math.floor(Date.now() / 1000) + 35 * 60, // Stripe cere minimum 30 de minute
     success_url: `${origin}/${ev.slug}/bilete?s={CHECKOUT_SESSION_ID}`,
     cancel_url: `${origin}/?plata=anulat`,
@@ -579,6 +647,160 @@ async function openStripeCheckout(
   // locul ținut se leagă de sesiune: la plată, biletele îl înlocuiesc (fulfilTickets)
   await db.update(eventTicketHolds).set({ stripeSessionId: session.id }).where(eq(eventTicketHolds.id, holdId));
   return session.url;
+}
+
+// ── Coduri de reducere: promotion codes în Stripe, puse doar pe produsele biletelor ──
+
+const StoredCodeSchema = PromoCodeSchema.extend({
+  /** promotion code-ul din Stripe și procentul cuponului din spatele lui; null până la prima pornire */
+  promoId: z.string().nullable(),
+  promoPercent: z.number().int().nullable(),
+  /** activ în Stripe acum: merge pe pagina de plată */
+  live: z.boolean(),
+});
+type StoredCode = z.infer<typeof StoredCodeSchema>;
+
+/** Cerute de Catalin pe 20-12; pornesc oprite, le pornește el din admin. */
+const DEFAULT_CODES: StoredCode[] = ["30MUEVE", "MERRYMUEVE"].map((code) => ({
+  code,
+  percent: 30,
+  afterSold: 0,
+  active: false,
+  promoId: null,
+  promoPercent: null,
+  live: false,
+}));
+
+async function readCodes(q: Q = db): Promise<StoredCode[]> {
+  const [row] = await q
+    .select({ value: appSettings.value })
+    .from(appSettings)
+    .where(eq(appSettings.key, CODES_KEY))
+    .limit(1);
+  if (!row) return DEFAULT_CODES;
+  // o setare stricată nu se înlocuiește pe tăcute: am pierde legătura cu codurile din Stripe
+  return z.object({ codes: z.array(StoredCodeSchema) }).parse(row.value).codes;
+}
+
+const viewOf = (codes: StoredCode[], sold: number): PromoCodesView => ({
+  codes: codes.map(({ code, percent, afterSold, active, live }) => ({ code, percent, afterSold, active, live })),
+  sold,
+});
+
+export async function getPromoCodes(): Promise<PromoCodesView> {
+  const [codes, sold] = await Promise.all([readCodes(), countSold()]);
+  return viewOf(codes, sold);
+}
+
+/** Merge pe pagina de plată: pornit din admin și s-a atins pragul de bilete plătite. */
+const wanted = (c: PromoCode, sold: number) => c.active && sold >= c.afterSold;
+
+/** Produsele Stripe ale biletelor, câte unul pe wave (le creează pe cele care lipsesc). */
+async function ticketProducts(stripe: StripeLike, q: Q): Promise<string[]> {
+  const ev = await getEventView(Date.now(), q);
+  const ids = new Set<string>();
+  for (const w of ev.waves) ids.add((await ticketPrice(stripe, ev, w)).product);
+  return [...ids];
+}
+
+/** Cuponul unui cod: id fix mueve-bilete-<COD>-<procent>, ca să știm la plată ce cod s-a folosit. */
+async function ensureCoupon(stripe: StripeLike, c: PromoCode, products: string[]): Promise<string> {
+  const id = `mueve-bilete-${c.code}-${c.percent}`;
+  try {
+    const got = await stripe.coupons.retrieve(id);
+    if (!(got as { deleted?: boolean }).deleted) return got.id;
+  } catch (err) {
+    if ((err as { code?: string })?.code !== "resource_missing") throw err;
+  }
+  const created = await stripe.coupons.create({
+    id,
+    percent_off: c.percent,
+    duration: "once",
+    // doar biletele: același cod nu merge la tricou sau la abonamente
+    applies_to: { products },
+    name: `Bilete ${c.code} -${c.percent}%`,
+    metadata: { event: EVENT_SLUG, code: c.code },
+  });
+  return created.id;
+}
+
+export type SaveCodesOutcome = { ok: true; view: PromoCodesView } | { ok: false; status: number; error: string };
+
+/**
+ * Aduce Stripe la starea din admin: un cod merge doar dacă e pornit și s-a atins pragul de bilete plătite.
+ * next = lista nouă din admin; null = doar recalculare (după o plată, pragul se poate atinge).
+ * Cheamă Stripe doar când se schimbă ceva; trec una câte una (blocare în baza de date). Ce s-a făcut
+ * în Stripe înainte de o eroare se salvează, ca la următoarea încercare să nu dubleze codurile.
+ */
+async function syncCodes(next: PromoCode[] | null, stripe: StripeLike | null): Promise<SaveCodesOutcome> {
+  return db.transaction(async (tx) => {
+    await tx.execute(sql`select pg_advisory_xact_lock(hashtext(${`codes:${EVENT_SLUG}`}))`);
+    const stored = await readCodes(tx);
+    const sold = await countSold(tx);
+    const before = JSON.stringify(stored);
+    const old = new Map(stored.map((c) => [c.code, c]));
+    const list: StoredCode[] = next
+      ? next.map((c) => {
+          const o = old.get(c.code);
+          return { ...c, promoId: o?.promoId ?? null, promoPercent: o?.promoPercent ?? null, live: o?.live ?? false };
+        })
+      : stored.map((c) => ({ ...c }));
+    // codurile scoase din listă se opresc în Stripe; până reușește oprirea, rămân în listă, oprite
+    const dropped = new Set(stored.filter((c) => c.live && next && !next.some((x) => x.code === c.code)).map((c) => c.code));
+    list.push(...stored.filter((c) => dropped.has(c.code)).map((c) => ({ ...c, active: false })));
+
+    let error: string | null = null;
+    try {
+      let products: string[] | null = null;
+      for (const c of list) {
+        const want = wanted(c, sold);
+        const fresh = !c.promoId || c.promoPercent !== c.percent;
+        if (!(want && fresh) && !(c.promoId && c.live !== want)) continue;
+        if (!stripe) throw new Error("Plățile nu sunt configurate.");
+        if (c.promoId && c.live) {
+          await stripe.promotionCodes.update(c.promoId, { active: false });
+          c.live = false;
+        }
+        if (want && fresh) {
+          products ??= await ticketProducts(stripe, tx);
+          const coupon = await ensureCoupon(stripe, c, products);
+          const p = await stripe.promotionCodes.create({
+            promotion: { type: "coupon", coupon },
+            code: c.code,
+            metadata: { event: EVENT_SLUG },
+          });
+          Object.assign(c, { promoId: p.id, promoPercent: c.percent, live: true });
+        } else if (want) {
+          await stripe.promotionCodes.update(c.promoId as string, { active: true });
+          c.live = true;
+        }
+      }
+    } catch (err) {
+      error = err instanceof Error ? err.message : "Stripe nu a răspuns.";
+    }
+    const saved = list.filter((c) => !(dropped.has(c.code) && !c.live));
+    if (JSON.stringify(saved) !== before) {
+      await tx
+        .insert(appSettings)
+        .values({ key: CODES_KEY, value: { codes: saved } })
+        .onConflictDoUpdate({ target: appSettings.key, set: { value: { codes: saved }, updatedAt: new Date() } });
+    }
+    if (error) return { ok: false, status: 502, error: `Stripe: ${error}` };
+    return { ok: true, view: viewOf(saved, sold) };
+  });
+}
+
+/** Admin: lista de coduri (cod, procent, prag, pornit/oprit). */
+export async function savePromoCodes(input: unknown, stripe: StripeLike | null): Promise<SaveCodesOutcome> {
+  const parsed = PromoCodesSchema.safeParse(input);
+  if (!parsed.success) return { ok: false, status: 400, error: parsed.error.issues[0]?.message ?? "Date greșite." };
+  return syncCodes(parsed.data, stripe);
+}
+
+/** După o plată: pornește codurile al căror prag s-a atins. */
+export async function refreshPromoCodes(stripe: StripeLike): Promise<void> {
+  const r = await syncCodes(null, stripe);
+  if (!r.ok) throw new Error(r.error);
 }
 
 // ── Giveaway ──

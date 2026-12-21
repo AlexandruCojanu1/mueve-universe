@@ -1,17 +1,20 @@
 "use client";
 import { useState } from "react";
 import { useRouter } from "next/navigation";
-import type {
-  AdminTicket,
-  EventState,
-  EventStats,
-  GiveawayState,
-  GiveawayWinner,
-  TicketEvent,
-  TicketPlan,
+import {
+  INVITE_WAVE,
+  type AdminTicket,
+  type EventState,
+  type EventStats,
+  type GiveawayState,
+  type GiveawayWinner,
+  type PromoCodesView,
+  type TicketEvent,
+  type TicketPlan,
 } from "@/contract/event";
 import { drawGiveaway, resendTicketEmail, saveSalesState } from "@/data/gate";
 import TicketManager from "@/components/admin/TicketManager";
+import { InvitesCard, PromoCodesCard } from "@/components/admin/TicketExtras";
 
 const TZ = "Europe/Bucharest";
 const lei = (b: number) => (b / 100).toLocaleString("ro-RO", { maximumFractionDigits: 2 });
@@ -33,6 +36,7 @@ export default function TicketsBoard({
   q,
   giveaway,
   plan,
+  codes,
 }: {
   event: TicketEvent;
   state: EventState;
@@ -41,6 +45,7 @@ export default function TicketsBoard({
   q: string;
   giveaway: GiveawayState;
   plan: TicketPlan;
+  codes: PromoCodesView;
 }) {
   const router = useRouter();
   const [sales, setSales] = useState(state.sales);
@@ -148,6 +153,10 @@ export default function TicketsBoard({
 
       <TicketManager plan={plan} event={event} stats={stats} adminSales={state.sales} />
 
+      <PromoCodesCard initial={codes} />
+
+      <InvitesCard slug={event.slug} />
+
       <section className="tk-stats">
         {stats.waves.map((w) => {
           const meta = event.waves.find((x) => x.id === w.waveId);
@@ -167,7 +176,10 @@ export default function TicketsBoard({
         <div className="dash-card">
           <div className="dash-card-label">Total</div>
           <div className="dash-card-value">{stats.sold}</div>
-          <div className="dash-card-meta">{lei(revenue)} lei · {stats.used} intrați</div>
+          <div className="dash-card-meta">
+            {lei(revenue)} lei · {stats.used} intrați
+            {stats.invites ? ` · +${stats.invites} ${stats.invites === 1 ? "invitație" : "invitații"}` : ""}
+          </div>
         </div>
       </section>
 
@@ -216,7 +228,7 @@ export default function TicketsBoard({
           </form>
         </div>
         {tickets.length === 0 ? (
-          <p className="tk-empty">{q ? `Niciun bilet pentru „${q}”.` : "Încă nu s-a vândut niciun bilet."}</p>
+          <p className="tk-empty">{q ? `Niciun bilet pentru „${q}”.` : "Încă nu e niciun bilet."}</p>
         ) : (
           <div className="dash-table-scroll">
             <table className="dash-table">
@@ -236,12 +248,16 @@ export default function TicketsBoard({
                   <tr key={t.token}>
                     <td className="tk-code">{t.code}</td>
                     <td>{t.buyerName}</td>
-                    <td>{t.buyerEmail}</td>
+                    <td>{t.buyerEmail || "—"}</td>
                     <td>
                       {t.seq} din {t.of}
                     </td>
                     <td>
-                      {event.waves.find((w) => w.id === t.waveId)?.name ?? t.waveId} · {lei(t.priceBani)} lei
+                      {t.waveId === INVITE_WAVE
+                        ? "Invitație"
+                        : `${event.waves.find((w) => w.id === t.waveId)?.name ?? t.waveId} · ${lei(t.priceBani)} lei${
+                            t.promoCode ? ` · ${t.promoCode}` : ""
+                          }`}
                     </td>
                     <td>{t.usedAt ? <span className="tk-used">a intrat {dt(t.usedAt)}</span> : <span className="tk-free">nu încă</span>}</td>
                     <td>
@@ -249,16 +265,21 @@ export default function TicketsBoard({
                         <>
                           <button type="button" className="tk-link" onClick={() => copyLink(t.sessionId)}>
                             {copied === t.sessionId ? "Copiat" : "Copiază link-ul"}
-                          </button>{" "}
-                          ·{" "}
-                          <button
+                          </button>
+                          {t.waveId === INVITE_WAVE ? null : (
+                            <>
+                              {" "}
+                              ·{" "}
+                              <button
                             type="button"
                             className="tk-link"
                             disabled={mailing[t.sessionId] === "Se trimite…"}
                             onClick={() => mailTickets(t.sessionId)}
                           >
                             {mailing[t.sessionId] ?? "Trimite pe mail"}
-                          </button>
+                              </button>
+                            </>
+                          )}
                         </>
                       ) : null}
                     </td>

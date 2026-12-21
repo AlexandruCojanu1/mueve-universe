@@ -234,23 +234,26 @@ export const TicketSchema = z.object({
   eventSlug: z.string().min(1),
   seq: z.number().int().min(1), // al câtelea bilet din comandă
   of: z.number().int().min(1), // câte bilete are comanda
-  waveId: z.string().min(1),
-  priceBani: z.number().int().positive(),
+  waveId: z.string().min(1), // INVITE_WAVE la invitații
+  priceBani: z.number().int().min(0), // cât s-a plătit pe bilet (cu reducere); 0 la invitații
   buyerName: z.string().min(1),
-  buyerEmail: z.string().min(1),
+  buyerEmail: z.string(), // gol la invitații
   usedAt: z.iso.datetime().nullable(),
 });
 export type Ticket = z.infer<typeof TicketSchema>;
 
 /** Rândul din /admin/bilete: biletul + comanda din care face parte (pentru link-ul de retrimis). */
-export const AdminTicketSchema = TicketSchema.extend({ sessionId: z.string().min(1) });
+export const AdminTicketSchema = TicketSchema.extend({
+  sessionId: z.string().min(1),
+  promoCode: z.string().nullable(),
+});
 export type AdminTicket = z.infer<typeof AdminTicketSchema>;
 
 export const TicketOrderViewSchema = z.object({
   sessionId: z.string().min(1),
   eventSlug: z.string().min(1),
   buyerName: z.string().min(1),
-  buyerEmail: z.string().min(1),
+  buyerEmail: z.string(),
   paidAt: z.iso.datetime(),
   tickets: z.array(TicketSchema).min(1),
 });
@@ -283,10 +286,57 @@ export const EventStatsSchema = z.object({
       revenueBani: z.number().int().min(0),
     }),
   ),
+  /** bilete plătite (fără invitații) */
   sold: z.number().int().min(0),
+  invites: z.number().int().min(0),
   used: z.number().int().min(0),
 });
 export type EventStats = z.infer<typeof EventStatsSchema>;
+
+// ── Invitații și coduri de reducere (din /admin/bilete) ──
+
+/** Wave-ul biletelor de invitație: nu ia din locurile puse la vânzare, intră doar în capacitate. */
+export const INVITE_WAVE = "invitatie";
+
+/** Comanda unei invitații: sesiune „inv_…” în loc de sesiunea Stripe. */
+export const isInviteSession = (sessionId: string) => sessionId.startsWith("inv_");
+
+export const InviteSchema = z.object({
+  name: z.string().trim().min(2, "Scrie numele invitatului.").max(60, "Numele are maximum 60 de caractere."),
+  quantity: z.number().int().min(1, "Minimum o invitație.").max(20, "Maximum 20 de invitații deodată."),
+});
+export type Invite = z.infer<typeof InviteSchema>;
+
+/** Un cod de reducere la bilete, scris de om pe pagina de plată Stripe. */
+export const PromoCodeSchema = z.object({
+  code: z
+    .string()
+    .trim()
+    .toUpperCase()
+    .regex(/^[A-Z0-9]{3,20}$/, "Codul are 3-20 litere sau cifre, fără spații."),
+  percent: z.number().int().min(1, "Reducerea minimă e 1%.").max(90, "Reducerea maximă e 90%."),
+  /** pornește după atâtea bilete plătite (invitațiile nu se numără); 0 = imediat */
+  afterSold: z.number().int().min(0, "Pragul nu poate fi negativ.").max(100000),
+  /** butonul din admin; codul merge doar dacă e pornit ȘI s-a atins pragul */
+  active: z.boolean(),
+});
+export type PromoCode = z.infer<typeof PromoCodeSchema>;
+
+export const PromoCodesSchema = z
+  .array(PromoCodeSchema)
+  .max(20, "Maximum 20 de coduri.")
+  .refine((a) => new Set(a.map((c) => c.code)).size === a.length, "Același cod apare de două ori.");
+
+/** Codul cum îl vede admin-ul: merge acum pe pagina de plată sau nu. */
+export const PromoCodeViewSchema = PromoCodeSchema.extend({ live: z.boolean() });
+export type PromoCodeView = z.infer<typeof PromoCodeViewSchema>;
+
+export const PromoCodesViewSchema = z.object({
+  codes: z.array(PromoCodeViewSchema),
+  /** bilete plătite până acum (cu ele se compară pragul) */
+  sold: z.number().int().min(0),
+});
+export type PromoCodesView = z.infer<typeof PromoCodesViewSchema>;
 
 /** Scoate tokenul dintr-un QR (link .../bilet/<token>) sau dintr-un cod scris de mână. */
 export function tokenFromScan(raw: string): { token?: string; code?: string } {

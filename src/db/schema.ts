@@ -444,6 +444,7 @@ export const eventTickets = pgTable(
     usedBy: uuid("used_by"),
     emailedAt: timestamp("emailed_at"),
     wonAt: timestamp("won_at"), // câștigător la giveaway (extras din /admin/bilete)
+    promoCode: text("promo_code"), // codul de reducere scris la plată (ex. 30MUEVE); priceBani = cât s-a plătit
     createdAt: timestamp("created_at").defaultNow().notNull(),
   },
   (t) => [

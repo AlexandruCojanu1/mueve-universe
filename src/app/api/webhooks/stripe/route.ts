@@ -10,7 +10,7 @@ import { issueOblioInvoice, oblioEnabled } from "@/lib/oblio";
 import { merchBuyerName } from "@/lib/merch";
 import { sendEmail, emailEnabled } from "@/lib/mailer";
 import { captureError } from "@/lib/observability";
-import { fulfilInputFromSession, fulfilTickets } from "@/server/tickets";
+import { fulfilInputFromSession, fulfilTickets, refreshPromoCodes } from "@/server/tickets";
 import { sendTicketsEmail } from "@/server/ticket-mail";
 
 export const runtime = "nodejs";
@@ -219,6 +219,12 @@ export async function POST(req: Request) {
           if (input) {
             const order = await fulfilTickets(input);
             await sendTicketsEmail(input.sessionId);
+            // pragul codurilor de reducere se numără în bilete plătite: după plata asta poate porni un cod
+            try {
+              await refreshPromoCodes(stripe);
+            } catch (err) {
+              captureError(err, { scope: "ticket-promo-codes", session: session.id });
+            }
             const piId =
               typeof session.payment_intent === "string" ? session.payment_intent : session.payment_intent?.id;
             if (oblioEnabled() && piId) {

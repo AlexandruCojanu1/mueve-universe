@@ -4,6 +4,7 @@ import type {
   EventStats,
   GiveawayState,
   OrderLookup,
+  PromoCodesView,
   Ticket,
   TicketOrderView,
   TicketPlan,
@@ -13,6 +14,7 @@ import {
   getEventStats as stats,
   getGiveaway as giveaway,
   getOrder,
+  getPromoCodes as codes,
   getSalesState,
   getTicketByToken,
   getTicketPlan as plan,
@@ -49,6 +51,10 @@ export async function getEventState(): Promise<EventState> {
 
 export async function getTicketPlan(): Promise<TicketPlan> {
   return plan();
+}
+
+export async function getPromoCodes(): Promise<PromoCodesView> {
+  return codes();
 }
 
 /** Previzualizarea mailului din admin: ultima comandă reală, altfel comanda de probă (doar afișare). */

@@ -1,8 +1,12 @@
 import {
   DrawResultSchema,
+  PromoCodesViewSchema,
   ScanResultSchema,
   type DrawResult,
   type EventState,
+  type Invite,
+  type PromoCode,
+  type PromoCodesView,
   type ScanResult,
   type TicketPlan,
 } from "@/contract/event";
@@ -63,4 +67,28 @@ export async function resendTicketEmail(sessionId: string): Promise<void> {
   });
   if (res.status === 403) throw new Error("Nu mai ești logat ca admin.");
   if (!res.ok) throw new Error("Mailul nu a plecat.");
+}
+
+async function adminPost(url: string, body: unknown): Promise<unknown> {
+  const res = await fetch(url, {
+    method: "POST",
+    headers: { "content-type": "application/json" },
+    body: JSON.stringify(body),
+  });
+  if (res.status === 403) throw new Error("Nu mai ești logat ca admin. Intră din nou în cont.");
+  const data = (await res.json().catch(() => ({}))) as { error?: string };
+  if (!res.ok) throw new Error(data.error || "Nu am putut salva. Încearcă din nou.");
+  return data;
+}
+
+/** Admin: codurile de reducere. Întoarce starea lor după salvare (care merg acum pe pagina de plată). */
+export async function savePromoCodes(codes: PromoCode[]): Promise<PromoCodesView> {
+  return PromoCodesViewSchema.parse(await adminPost("/api/admin/tickets/codes", codes));
+}
+
+/** Admin: face invitațiile și întoarce comanda lor (pentru link). */
+export async function createInvite(invite: Invite): Promise<string> {
+  const data = (await adminPost("/api/admin/tickets/invite", invite)) as { sessionId?: unknown };
+  if (typeof data.sessionId !== "string") throw new Error("Nu am putut face invitațiile.");
+  return data.sessionId;
 }
