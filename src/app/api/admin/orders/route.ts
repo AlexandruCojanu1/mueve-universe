@@ -46,6 +46,7 @@ export async function GET() {
     name: string | null;
     email: string | null;
     phone: string | null;
+    product: string;
     size: string | null;
     quantity: number;
     amount: number;
@@ -96,6 +97,7 @@ export async function GET() {
       name: merchBuyerName(session),
       email: session.customer_details?.email ?? null,
       phone: session.customer_details?.phone ?? null,
+      product: session.metadata.planName || "MUEVE CLUB TEE",
       size: sizeRaw ? sizeRaw.toUpperCase() : null,
       quantity,
       amount: session.amount_total ?? 0,

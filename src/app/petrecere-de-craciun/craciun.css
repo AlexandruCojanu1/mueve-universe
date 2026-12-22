@@ -33,7 +33,7 @@
   scroll-margin-top: 0;
 }
 /* secțiunile cu conținut nu mai umplu tot ecranul (gol mare la 1440) */
-#include, #program, #bilete { min-height: auto; padding-top: clamp(5rem, 9vw, 8.5rem); padding-bottom: clamp(5rem, 9vw, 8.5rem); }
+#include, #program, #bilete, #merch { min-height: auto; padding-top: clamp(5rem, 9vw, 8.5rem); padding-bottom: clamp(5rem, 9vw, 8.5rem); }
 .xm-red { background: var(--xm-red); color: #fff; }
 .xm-light { background: var(--xm-light); color: var(--xm-ink); }
 .xm-wrap { width: 100%; max-width: 1060px; margin: 0 auto; position: relative; z-index: 1; }
@@ -224,7 +224,20 @@
 .xm-ticket-legal a { color: var(--xm-yellow); font-weight: 700; text-decoration: underline; text-underline-offset: 2px; }
 .xm-ticket-closed { margin: 1rem 0 1.1rem; font-size: 1rem; }
 
-/* ── 5. final ── */
+/* ── 5. merch ── */
+.xm-merch { background: var(--xm-yellow); }
+.xm-merch-list { list-style: none; display: grid; grid-template-columns: repeat(3, 1fr); gap: .9rem; }
+.xm-merch-item { background: #fff; border-radius: 18px; padding: 1.4rem 1.3rem 1.6rem; display: flex; flex-direction: column; }
+.xm-merch-item h3 { color: var(--xm-red); font-weight: 900; font-size: 1.5rem; line-height: 1.1; }
+.xm-merch-item p { font-size: .9rem; margin-top: .3rem; }
+.xm-merch-price { color: var(--xm-red); font-weight: 900; font-size: 2.2rem; line-height: 1; margin: 1.4rem 0 1.1rem; }
+.xm-merch-price small { font-size: 1rem; font-weight: 800; }
+.xm-merch-item .xm-btn { margin-top: auto; font-size: 1.1rem; padding: 1rem; }
+.xm-merch-err { margin-top: 1rem; background: #fff; color: var(--xm-red); border-radius: 12px; padding: .7rem .9rem; font-weight: 600; }
+.xm-merch-legal { margin-top: 1.2rem; font-size: .86rem; line-height: 1.45; }
+.xm-merch-legal a { color: var(--xm-red); font-weight: 700; text-decoration: underline; text-underline-offset: 2px; }
+
+/* ── 6. final ── */
 .xm-final { text-align: center; padding-bottom: 1.4rem; justify-content: space-between; }
 .xm-final-inner { flex: 1; display: flex; flex-direction: column; align-items: center; justify-content: center; position: relative; z-index: 1; }
 .xm-final-title {
@@ -270,6 +283,7 @@
   .xm-cards { grid-template-columns: repeat(3, 1fr); }
   .xm-prog { grid-template-columns: repeat(2, 1fr); row-gap: 2rem; }
   .xm-tickets { grid-template-columns: 1fr; }
+  .xm-merch-list { grid-template-columns: 1fr; }
 }
 
 /* ── telefon ── */

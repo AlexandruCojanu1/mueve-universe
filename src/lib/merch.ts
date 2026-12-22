@@ -16,28 +16,46 @@ export const MERCH_TEE = {
   sizes: ["S", "M", "L", "XL", "XXL"],
 } as const;
 
+export type MerchProduct = {
+  lookupKey: string;
+  productName: string;
+  amountBani: number;
+  currency: string;
+  sizes: readonly string[];
+};
+
+/** Produsele de pe mueve.ro (secțiunea Merch). Fesul e mărime unică: plata nu cere mărimea. */
+export const MERCH_ITEMS = {
+  hanorac: { lookupKey: "mueve_hanorac", productName: "Hanorac MUEVE", amountBani: 22900, currency: "ron", sizes: MERCH_TEE.sizes },
+  tricou: { lookupKey: "mueve_tricou", productName: "Tricou MUEVE", amountBani: 10000, currency: "ron", sizes: MERCH_TEE.sizes },
+  fes: { lookupKey: "mueve_fes", productName: "Fes MUEVE", amountBani: 5000, currency: "ron", sizes: [] },
+} as const satisfies Record<string, MerchProduct>;
+
+export type MerchItemId = keyof typeof MERCH_ITEMS;
+export const MERCH_ITEM_IDS = Object.keys(MERCH_ITEMS) as [MerchItemId, ...MerchItemId[]];
+
 /**
- * Get-or-create the live Stripe price for the pre-sale tee. Idempotent: reuses
+ * Get-or-create the live Stripe price for a merch product. Idempotent: reuses
  * the price carrying our lookup_key, otherwise creates a product + price once.
  */
-export async function getOrCreateMerchPrice(stripe: Stripe): Promise<string> {
+export async function getOrCreateMerchPrice(stripe: Stripe, item: MerchProduct = MERCH_TEE): Promise<string> {
   const existing = await stripe.prices.list({
-    lookup_keys: [MERCH_TEE.lookupKey],
+    lookup_keys: [item.lookupKey],
     active: true,
     limit: 1,
   });
   const current = existing.data[0];
   // A Stripe price is immutable, so when the amount here changes we mint a new
   // one and move the lookup_key onto it (the old price stays, archived).
-  if (current && current.unit_amount === MERCH_TEE.amountBani) return current.id;
+  if (current && current.unit_amount === item.amountBani) return current.id;
 
   const price = await stripe.prices.create({
-    currency: MERCH_TEE.currency,
-    unit_amount: MERCH_TEE.amountBani,
-    lookup_key: MERCH_TEE.lookupKey,
+    currency: item.currency,
+    unit_amount: item.amountBani,
+    lookup_key: item.lookupKey,
     transfer_lookup_key: current ? true : undefined,
-    ...(current ? { product: current.product as string } : { product_data: { name: MERCH_TEE.productName } }),
-    metadata: { merch: "mueve_club_tee" },
+    ...(current ? { product: current.product as string } : { product_data: { name: item.productName } }),
+    metadata: { merch: item.lookupKey },
   });
   return price.id;
 }
@@ -54,13 +72,13 @@ export function merchNameField() {
 }
 
 /** Size dropdown shown on the Stripe Checkout page (required by default). */
-export function merchSizeField() {
+export function merchSizeField(sizes: readonly string[]) {
   return {
     key: "marime",
-    label: { type: "custom" as const, custom: "Mărime (toate tricourile din comandă)" },
+    label: { type: "custom" as const, custom: "Mărime (pentru toate bucățile din comandă)" },
     type: "dropdown" as const,
     dropdown: {
-      options: MERCH_TEE.sizes.map((s) => ({ label: s, value: s.toLowerCase() })),
+      options: sizes.map((s) => ({ label: s, value: s.toLowerCase() })),
     },
   };
 }

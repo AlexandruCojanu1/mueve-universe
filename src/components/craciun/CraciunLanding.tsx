@@ -5,6 +5,7 @@ import type { EventInclude, TicketEvent } from "@/contract/event";
 import Penguin from "@/components/craciun/Penguin";
 import WaveList from "@/components/craciun/WaveList";
 import TicketBox from "@/components/craciun/TicketBox";
+import MerchList from "@/components/craciun/MerchList";
 import Countdown from "@/components/craciun/Countdown";
 import PageChrome from "@/components/craciun/PageChrome";
 import PayNotice from "@/components/craciun/PayNotice";
@@ -25,6 +26,7 @@ const SECTIONS = [
   { id: "include", label: "Ce include", tone: "light" },
   { id: "program", label: "Program", tone: "red" },
   { id: "bilete", label: "Bilete", tone: "light" },
+  { id: "merch", label: "Merch", tone: "light" },
   { id: "final", label: "Ne vedem pe gheață", tone: "red" },
 ] as const;
 
@@ -74,7 +76,15 @@ function Venue({ event }: { event: TicketEvent }) {
 }
 
 /** Pagina petrecerii (mueve.ro). Primește evenimentul gata calculat (wave, stare vânzare). */
-export default function CraciunLanding({ ev, plata }: { ev: TicketEvent; plata?: string }) {
+export default function CraciunLanding({
+  ev,
+  plata,
+  merchPaid = false,
+}: {
+  ev: TicketEvent;
+  plata?: string;
+  merchPaid?: boolean;
+}) {
   const wave = currentWave(ev);
   const open = ev.sales === "open" && wave !== null;
   // eslint-disable-next-line react-hooks/purity -- pagina e force-dynamic, ora serverului la cerere
@@ -92,7 +102,7 @@ export default function CraciunLanding({ ev, plata }: { ev: TicketEvent; plata?:
   return (
     <main className={`xm ${xmFontVars}`}>
       <PageChrome sections={SECTIONS.map((s) => ({ ...s }))} />
-      {plata === "anulat" ? <PayNotice /> : null}
+      {merchPaid || plata === "anulat" ? <PayNotice merchPaid={merchPaid} /> : null}
 
       {/* 1. Hero */}
       <section id="sus" className="xm-sec xm-red xm-hero">
@@ -108,6 +118,7 @@ export default function CraciunLanding({ ev, plata }: { ev: TicketEvent; plata?:
             <a href="#include">Ce include</a>
             <a href="#program">Program</a>
             <a href="#bilete">Bilete</a>
+            <a href="#merch">Merch</a>
           </nav>
         </header>
 
@@ -198,7 +209,16 @@ export default function CraciunLanding({ ev, plata }: { ev: TicketEvent; plata?:
         </div>
       </section>
 
-      {/* 5. Final + date firmă */}
+      {/* 5. Merch */}
+      <section id="merch" className="xm-sec xm-light xm-merch">
+        <div className="xm-wrap" data-reveal>
+          <div className="xm-eyebrow">Merch</div>
+          <h2 className="xm-h2">Ia MUEVE cu tine</h2>
+          <MerchList />
+        </div>
+      </section>
+
+      {/* 6. Final + date firmă */}
       <section id="final" className="xm-sec xm-red xm-final">
         <Snow seed={23} />
         <Sparkle className="s5" />

@@ -1,15 +1,27 @@
 import { NextResponse } from "next/server";
+import { z } from "zod";
 import { requireStripe, stripeEnabled } from "@/lib/stripe";
 import { rateLimitAsync, clientKey } from "@/lib/rate-limit";
-import { getOrCreateMerchPrice, merchNameField, merchSizeField, MERCH_TEE } from "@/lib/merch";
+import {
+  getOrCreateMerchPrice,
+  merchNameField,
+  merchSizeField,
+  MERCH_ITEM_IDS,
+  MERCH_ITEMS,
+  MERCH_TEE,
+  type MerchProduct,
+} from "@/lib/merch";
 
 export const runtime = "nodejs";
 export const dynamic = "force-dynamic";
 
+// fără item = tricoul din pre-sale (butonul vechi din secțiunea de prețuri)
+const BodySchema = z.object({ item: z.enum(MERCH_ITEM_IDS).optional() });
+
 /**
- * Guest checkout for the pre-sale tricou. Unlike /api/checkout (classes/Pass),
+ * Guest checkout for merch. Unlike /api/checkout (classes/Pass),
  * this needs NO login and NO active Pass — merch is a plain physical good.
- * Tees are handed over in person (community pre-sale, no courier), so no
+ * Products are handed over in person (community pre-sale, no courier), so no
  * shipping address: Stripe's hosted page collects email, full name, phone and
  * size, all mandatory; fulfilment data lives on the Stripe session.
  */
@@ -22,6 +34,13 @@ export async function POST(req: Request) {
     );
   }
 
+  const parsed = BodySchema.safeParse(await req.json().catch(() => ({})));
+  if (!parsed.success) {
+    return NextResponse.json({ error: "Produsul nu există." }, { status: 400 });
+  }
+  const id = parsed.data.item;
+  const item: MerchProduct = id ? MERCH_ITEMS[id] : MERCH_TEE;
+
   if (!stripeEnabled) {
     return NextResponse.json(
       { error: "Plățile nu sunt configurate momentan." },
@@ -30,7 +49,7 @@ export async function POST(req: Request) {
   }
 
   const stripe = requireStripe();
-  const priceId = await getOrCreateMerchPrice(stripe);
+  const priceId = await getOrCreateMerchPrice(stripe, item);
   const origin = req.headers.get("origin") ?? new URL(req.url).origin;
 
   const baseParams = {
@@ -44,12 +63,12 @@ export async function POST(req: Request) {
     ],
     customer_creation: "always",
     phone_number_collection: { enabled: true },
-    custom_fields: [merchNameField(), merchSizeField()],
+    custom_fields: item.sizes.length ? [merchNameField(), merchSizeField(item.sizes)] : [merchNameField()],
     allow_promotion_codes: true,
     billing_address_collection: "auto",
     success_url: `${origin}/?merch=success`,
-    cancel_url: `${origin}/#pricing`,
-    metadata: { kind: "merch", planName: MERCH_TEE.productName },
+    cancel_url: id ? `${origin}/?plata=anulat#merch` : `${origin}/#pricing`,
+    metadata: { kind: "merch", planName: item.productName },
   } satisfies Parameters<typeof stripe.checkout.sessions.create>[0];
 
   // Ask for Terms acceptance when the ToS URL is set in the Dashboard; fall

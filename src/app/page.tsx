@@ -37,10 +37,10 @@ export const metadata: Metadata = PARTY
     }
   : {};
 
-export default async function Home({ searchParams }: { searchParams: Promise<{ plata?: string }> }) {
+export default async function Home({ searchParams }: { searchParams: Promise<{ plata?: string; merch?: string }> }) {
   if (PARTY) {
-    const { plata } = await searchParams;
-    return <CraciunLanding ev={await getTicketEvent()} plata={plata} />;
+    const { plata, merch } = await searchParams;
+    return <CraciunLanding ev={await getTicketEvent()} plata={plata} merchPaid={merch === "success"} />;
   }
 
   // Authenticated members shouldn't land on the marketing page — bounce

@@ -10,6 +10,7 @@ type Order = {
   name: string | null;
   email: string | null;
   phone: string | null;
+  product: string;
   size: string | null;
   quantity: number;
   amount: number;
@@ -83,19 +84,24 @@ export default function OrdersBoard() {
   const pieces = active.reduce((s, o) => s + o.quantity, 0);
   const revenue = orders.reduce((s, o) => s + o.amount - o.amountRefunded, 0);
   const pending = active.filter((o) => o.status === "new" || o.status === "working").length;
-  const bySize = new Map<string, number>();
+  const byProduct = new Map<string, Map<string, number>>();
   for (const o of active) {
-    const key = o.size || "?";
-    bySize.set(key, (bySize.get(key) ?? 0) + o.quantity);
+    const sizes = byProduct.get(o.product) ?? new Map<string, number>();
+    const key = o.size || "fără mărime";
+    sizes.set(key, (sizes.get(key) ?? 0) + o.quantity);
+    byProduct.set(o.product, sizes);
   }
-  const sizeLine = ["S", "M", "L", "XL", "XXL", "?"]
-    .filter((s) => bySize.has(s))
-    .map((s) => `${s} ×${bySize.get(s)}`)
-    .join(" · ");
+  const sizeLines = [...byProduct].map(
+    ([product, sizes]) =>
+      `${product}: ${["S", "M", "L", "XL", "XXL", "fără mărime"]
+        .filter((s) => sizes.has(s))
+        .map((s) => `${s} ×${sizes.get(s)}`)
+        .join(" · ")}`,
+  );
 
   const stats = [
     { label: "Comenzi", value: String(orders.length) },
-    { label: "Tricouri", value: String(pieces) },
+    { label: "Bucăți", value: String(pieces) },
     { label: "Încasat net", value: money(revenue, "ron") },
     { label: "De predat", value: String(pending) },
   ];
@@ -129,13 +135,13 @@ export default function OrdersBoard() {
       <div className="dash-card">
         <div className="dash-card-head">
           <div>
-            <div className="dash-card-eyebrow">MUEVE CLUB TEE</div>
-            <div className="dash-card-title">Comenzi tricouri</div>
-            {sizeLine ? (
-              <div style={{ opacity: 0.6, fontSize: 13, marginTop: 4 }}>
-                De produs, pe mărimi: {sizeLine}
+            <div className="dash-card-eyebrow">Merch</div>
+            <div className="dash-card-title">Comenzi merch</div>
+            {sizeLines.map((line) => (
+              <div key={line} style={{ opacity: 0.6, fontSize: 13, marginTop: 4 }}>
+                {line}
               </div>
-            ) : null}
+            ))}
           </div>
         </div>
         {orders.length === 0 ? (
@@ -149,6 +155,7 @@ export default function OrdersBoard() {
                   <th>Data</th>
                   <th>Client</th>
                   <th>Telefon</th>
+                  <th>Produs</th>
                   <th>Mărime</th>
                   <th>Buc.</th>
                   <th>Sumă</th>
@@ -191,6 +198,7 @@ export default function OrdersBoard() {
                         ) : null}
                       </td>
                       <td style={{ whiteSpace: "nowrap" }}>{o.phone || "—"}</td>
+                      <td>{o.product}</td>
                       <td style={{ fontWeight: 700 }}>{o.size || "—"}</td>
                       <td>{o.quantity}</td>
                       <td style={{ fontWeight: 700, whiteSpace: "nowrap" }}>
