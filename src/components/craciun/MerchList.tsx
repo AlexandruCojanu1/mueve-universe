@@ -6,7 +6,7 @@ import { MERCH_ITEM_IDS, MERCH_ITEMS, type MerchItemId } from "@/lib/merch";
 
 const LABEL: Record<MerchItemId, string> = { hanorac: "Hanorac", tricou: "Tricou", fes: "Fes" };
 
-/** Produsele de merch: fiecare buton deschide plata Stripe, unde se alege cantitatea. */
+/** Produsele de merch: fiecare buton deschide plata Stripe, unde se aleg mărimea și cantitatea. */
 export default function MerchList() {
   const [pending, setPending] = useState<MerchItemId | null>(null);
   const [error, setError] = useState<string | null>(null);
@@ -52,7 +52,7 @@ export default function MerchList() {
         </p>
       ) : null}
       <p className="xm-merch-legal">
-        Plătești online, cu cardul. Cantitatea o alegi pe pagina de plată, factura vine pe email.{" "}
+        Plătești online, cu cardul. Mărimea și cantitatea le alegi pe pagina de plată, factura vine pe email.{" "}
         <Link href="/terms">Termeni și condiții</Link>
       </p>
     </>

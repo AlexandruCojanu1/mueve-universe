@@ -20,4 +20,4 @@ Locul: Patinoar VIVO, Constanța (14-12). Giveaway: buton în /admin/bilete, ext
 
 22-12, merch (cerere Cristi): secțiunea „Merch” pe mueve.ro cu 3 butoane, plată Stripe: hanorac 229 lei, tricou 100 lei (S-XXL), fes 50 lei (mărime unică). Peste checkout-ul de merch existent (src/lib/merch.ts, MERCH_ITEMS), fără adresă de livrare și fără limită de stoc; /admin/orders arată și produsul. Verificat local: 3 butoane pe 1440 și 390 cu plata simulată, plată anulată, eroare, produs inexistent = 400.
 
-22-12 seara, merch pe /merch (cerere Alexandru): secțiunea a ieșit din pagina petrecerii și stă doar pe mueve.ro/merch, independent de PARTY; hanorac 250 lei, tricou 120 lei, fes 50 lei, fără mărimi (nici la plată).
+22-12 seara, merch pe /merch (cerere Alexandru): secțiunea a ieșit din pagina petrecerii și stă doar pe mueve.ro/merch, independent de PARTY; hanorac 250 lei, tricou 120 lei, fes 50 lei, fără mărimi pe pagină; la plată se alege mărimea S-XXL la hanorac și tricou (repusă 22-12, fusese scoasă din greșeală).
