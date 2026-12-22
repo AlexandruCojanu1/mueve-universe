@@ -5,7 +5,6 @@ import type { EventInclude, TicketEvent } from "@/contract/event";
 import Penguin from "@/components/craciun/Penguin";
 import WaveList from "@/components/craciun/WaveList";
 import TicketBox from "@/components/craciun/TicketBox";
-import MerchList from "@/components/craciun/MerchList";
 import Countdown from "@/components/craciun/Countdown";
 import PageChrome from "@/components/craciun/PageChrome";
 import PayNotice from "@/components/craciun/PayNotice";
@@ -26,7 +25,6 @@ const SECTIONS = [
   { id: "include", label: "Ce include", tone: "light" },
   { id: "program", label: "Program", tone: "red" },
   { id: "bilete", label: "Bilete", tone: "light" },
-  { id: "merch", label: "Merch", tone: "light" },
   { id: "final", label: "Ne vedem pe gheață", tone: "red" },
 ] as const;
 
@@ -118,7 +116,7 @@ export default function CraciunLanding({
             <a href="#include">Ce include</a>
             <a href="#program">Program</a>
             <a href="#bilete">Bilete</a>
-            <a href="#merch">Merch</a>
+            <Link href="/merch">Merch</Link>
           </nav>
         </header>
 
@@ -209,16 +207,7 @@ export default function CraciunLanding({
         </div>
       </section>
 
-      {/* 5. Merch */}
-      <section id="merch" className="xm-sec xm-light xm-merch">
-        <div className="xm-wrap" data-reveal>
-          <div className="xm-eyebrow">Merch</div>
-          <h2 className="xm-h2">Ia MUEVE cu tine</h2>
-          <MerchList />
-        </div>
-      </section>
-
-      {/* 6. Final + date firmă */}
+      {/* 5. Final + date firmă */}
       <section id="final" className="xm-sec xm-red xm-final">
         <Snow seed={23} />
         <Sparkle className="s5" />
@@ -250,6 +239,7 @@ export default function CraciunLanding({
               Organizator: {COMPANY.name} · CUI {COMPANY.cui} · Nr. Reg. Com. {COMPANY.regCom} · {COMPANY.address}
             </p>
             <p>
+              <Link href="/merch">Merch</Link>
               <Link href="/terms#bilete">Termeni și condiții</Link>
               <Link href="/privacy">Confidențialitate</Link>
               <a href="https://anpc.ro/ce-este-sal/" target="_blank" rel="noopener noreferrer">ANPC · SAL</a>

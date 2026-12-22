@@ -33,7 +33,7 @@
   scroll-margin-top: 0;
 }
 /* secțiunile cu conținut nu mai umplu tot ecranul (gol mare la 1440) */
-#include, #program, #bilete, #merch { min-height: auto; padding-top: clamp(5rem, 9vw, 8.5rem); padding-bottom: clamp(5rem, 9vw, 8.5rem); }
+#include, #program, #bilete { min-height: auto; padding-top: clamp(5rem, 9vw, 8.5rem); padding-bottom: clamp(5rem, 9vw, 8.5rem); }
 .xm-red { background: var(--xm-red); color: #fff; }
 .xm-light { background: var(--xm-light); color: var(--xm-ink); }
 .xm-wrap { width: 100%; max-width: 1060px; margin: 0 auto; position: relative; z-index: 1; }

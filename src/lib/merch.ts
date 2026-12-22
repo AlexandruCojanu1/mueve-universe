@@ -24,10 +24,10 @@ export type MerchProduct = {
   sizes: readonly string[];
 };
 
-/** Produsele de pe mueve.ro (secțiunea Merch). Fesul e mărime unică: plata nu cere mărimea. */
+/** Produsele de pe mueve.ro/merch. Fără mărimi: plata cere doar numele. */
 export const MERCH_ITEMS = {
-  hanorac: { lookupKey: "mueve_hanorac", productName: "Hanorac MUEVE", amountBani: 22900, currency: "ron", sizes: MERCH_TEE.sizes },
-  tricou: { lookupKey: "mueve_tricou", productName: "Tricou MUEVE", amountBani: 10000, currency: "ron", sizes: MERCH_TEE.sizes },
+  hanorac: { lookupKey: "mueve_hanorac", productName: "Hanorac MUEVE", amountBani: 25000, currency: "ron", sizes: [] },
+  tricou: { lookupKey: "mueve_tricou", productName: "Tricou MUEVE", amountBani: 12000, currency: "ron", sizes: [] },
   fes: { lookupKey: "mueve_fes", productName: "Fes MUEVE", amountBani: 5000, currency: "ron", sizes: [] },
 } as const satisfies Record<string, MerchProduct>;
 

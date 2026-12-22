@@ -66,8 +66,8 @@ export async function POST(req: Request) {
     custom_fields: item.sizes.length ? [merchNameField(), merchSizeField(item.sizes)] : [merchNameField()],
     allow_promotion_codes: true,
     billing_address_collection: "auto",
-    success_url: `${origin}/?merch=success`,
-    cancel_url: id ? `${origin}/?plata=anulat#merch` : `${origin}/#pricing`,
+    success_url: id ? `${origin}/merch?plata=ok` : `${origin}/?merch=success`,
+    cancel_url: id ? `${origin}/merch?plata=anulat` : `${origin}/#pricing`,
     metadata: { kind: "merch", planName: item.productName },
   } satisfies Parameters<typeof stripe.checkout.sessions.create>[0];
 
