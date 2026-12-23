@@ -54,6 +54,7 @@ export async function POST(req: Request) {
 
   const baseParams = {
     mode: "payment",
+    adaptive_pricing: { enabled: false }, // doar lei; altfel Stripe propune dolari, cu comision de conversie
     line_items: [
       {
         price: priceId,

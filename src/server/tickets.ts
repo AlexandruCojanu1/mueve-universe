@@ -598,6 +598,7 @@ async function openStripeCheckout(
   const planName = `Bilet ${ev.title} ${ev.subtitle} · ${wave.name}`;
   const base = {
     mode: "payment",
+    adaptive_pricing: { enabled: false }, // doar lei; altfel Stripe propune dolari, cu comision de conversie
     locale: "ro",
     line_items: [{ price, quantity: o.quantity }],
     phone_number_collection: { enabled: true },

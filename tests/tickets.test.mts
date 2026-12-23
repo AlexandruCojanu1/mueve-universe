@@ -279,6 +279,7 @@ describe("plata", () => {
     const s = calls.sessions[0];
     assert.equal((calls.prices[0] as { unit_amount: number }).unit_amount, 4000);
     assert.equal(s.line_items?.[0]?.quantity, 2);
+    assert.equal(s.adaptive_pricing?.enabled, false, "plata doar în lei");
     assert.equal(s.metadata?.priceBani, "4000");
     assert.equal(s.allow_promotion_codes, undefined);
     assert.ok(s.success_url?.startsWith("https://mueve.ro/petrecere-de-craciun/bilete?s={CHECKOUT_SESSION_ID}"));
