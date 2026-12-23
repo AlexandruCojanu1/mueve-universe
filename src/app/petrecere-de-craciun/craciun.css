@@ -226,7 +226,7 @@
 
 /* ── 5. merch ── */
 .xm-merch { background: var(--xm-yellow); }
-.xm-merch-list { list-style: none; display: grid; grid-template-columns: repeat(3, 1fr); gap: .9rem; }
+.xm-merch-list { list-style: none; display: grid; grid-template-columns: repeat(4, 1fr); gap: .9rem; }
 .xm-merch-item { background: #fff; border-radius: 18px; padding: 1.4rem 1.3rem 1.6rem; display: flex; flex-direction: column; }
 .xm-merch-item h3 { color: var(--xm-red); font-weight: 900; font-size: 1.5rem; line-height: 1.1; }
 .xm-merch-item p { font-size: .9rem; margin-top: .3rem; }

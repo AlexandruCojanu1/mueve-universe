@@ -4,7 +4,7 @@ import { useState } from "react";
 import { startMerchCheckout } from "@/data/checkout";
 import { MERCH_ITEM_IDS, MERCH_ITEMS, type MerchItemId } from "@/lib/merch";
 
-const LABEL: Record<MerchItemId, string> = { hanorac: "Hanorac", tricou: "Tricou", fes: "Fes" };
+const LABEL: Record<MerchItemId, string> = { hanorac: "Hanorac", tricou: "Tricou", "tricou-sport": "Tricou sport", fes: "Fes" };
 
 /** Produsele de merch: fiecare buton deschide plata Stripe, unde se aleg mărimea și cantitatea. */
 export default function MerchList() {

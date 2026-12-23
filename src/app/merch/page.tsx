@@ -7,7 +7,7 @@ import "@/app/petrecere-de-craciun/craciun.css";
 
 export const metadata: Metadata = {
   title: "Merch",
-  description: "Hanorac, tricou și fes MUEVE. Plătești online, cu cardul.",
+  description: "Hanorac, tricou, tricou sport și fes MUEVE. Plătești online, cu cardul.",
   alternates: { canonical: "/merch" },
 };
 

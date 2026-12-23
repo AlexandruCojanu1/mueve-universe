@@ -28,6 +28,7 @@ export type MerchProduct = {
 export const MERCH_ITEMS = {
   hanorac: { lookupKey: "mueve_hanorac", productName: "Hanorac MUEVE", amountBani: 25000, currency: "ron", sizes: MERCH_TEE.sizes },
   tricou: { lookupKey: "mueve_tricou", productName: "Tricou MUEVE", amountBani: 12000, currency: "ron", sizes: MERCH_TEE.sizes },
+  "tricou-sport": { lookupKey: "mueve_tricou_sport", productName: "Tricou sport MUEVE", amountBani: 7000, currency: "ron", sizes: MERCH_TEE.sizes },
   fes: { lookupKey: "mueve_fes", productName: "Fes MUEVE", amountBani: 5000, currency: "ron", sizes: [] },
 } as const satisfies Record<string, MerchProduct>;
 
