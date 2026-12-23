@@ -11,7 +11,8 @@ type Shown = ScanResult | { status: "error"; msg: string };
 /** Scanerul de la intrare: camera + cod scris de mână. Un bilet intră o singură dată. */
 export default function GateScanner({ sold, used }: { sold: number; used: number }) {
   const boxRef = useRef<HTMLDivElement>(null);
-  const cooldown = useRef(0);
+  // Camera citește continuu: fără pauză, același bilet ar apărea „Deja folosit” imediat după „Intră”.
+  const paused = useRef(false);
   const [camErr, setCamErr] = useState<string | null>(null);
   const [camOn, setCamOn] = useState(false);
   const [busy, setBusy] = useState(false);
@@ -20,9 +21,8 @@ export default function GateScanner({ sold, used }: { sold: number; used: number
   const [code, setCode] = useState("");
 
   async function check(raw: string) {
-    const now = Date.now();
-    if (now - cooldown.current < 2000 || !raw.trim()) return;
-    cooldown.current = now;
+    if (!raw.trim()) return;
+    paused.current = true;
     setBusy(true);
     try {
       const r = await scanTicket(raw);
@@ -50,7 +50,7 @@ export default function GateScanner({ sold, used }: { sold: number; used: number
         el.appendChild(host);
         const s = new Html5Qrcode(host.id, { verbose: false });
         scanner = s;
-        await s.start({ facingMode: "environment" }, { fps: 10, qrbox: { width: 240, height: 240 } }, (d) => check(d), () => {});
+        await s.start({ facingMode: "environment" }, { fps: 10, qrbox: { width: 240, height: 240 } }, (d) => { if (!paused.current) void check(d); }, () => {});
         if (cancelled) return void s.stop().catch(() => {});
         setCamOn(true);
       } catch {
@@ -80,8 +80,7 @@ export default function GateScanner({ sold, used }: { sold: number; used: number
         className="xm-gate-manual"
         onSubmit={(e) => {
           e.preventDefault();
-          cooldown.current = 0;
-          void check(code);
+          if (!busy) void check(code);
         }}
       >
         <label htmlFor="xm-gate-code">Cod de pe bilet</label>
@@ -104,7 +103,7 @@ export default function GateScanner({ sold, used }: { sold: number; used: number
 
       <div className="xm-gate-res" aria-live="assertive">
         {busy ? <div className="xm-gate-card" data-s="busy">Verific…</div> : null}
-        {!busy && shown ? <Result r={shown} onNext={() => setShown(null)} /> : null}
+        {!busy && shown ? <Result r={shown} onNext={() => { paused.current = false; setShown(null); }} /> : null}
       </div>
     </div>
   );

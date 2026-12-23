@@ -374,6 +374,8 @@ a.xm-sub-back:hover { text-decoration: underline; }
   border: 0; border-radius: 14px; padding: .8rem 1rem; color: var(--xm-ink);
 }
 .xm-gate-manual .xm-btn { margin-top: 0; font-size: 1rem; padding: .8rem 1.2rem; box-shadow: 0 4px 0 var(--xm-red-dark); }
+/* verdictul și „Următorul” rămân pe ecran, fără scroll */
+.xm-gate-res { position: sticky; bottom: .75rem; z-index: 2; }
 .xm-gate-card { border-radius: 20px; padding: 1.2rem 1.2rem 1rem; text-align: center; }
 .xm-gate-card[data-s="ok"] { background: #12a150; }
 .xm-gate-card[data-s="bad"] { background: #1b0b0b; border: 3px solid var(--xm-yellow); }
