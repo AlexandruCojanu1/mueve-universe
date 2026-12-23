@@ -216,12 +216,12 @@ export default function TicketsBoard({
           </p>
         ) : winner ? (
           <div className="tk-give-win" role="status">
-            {winner.code.startsWith("DEMO-") ? <div className="tk-give-hint">DEMO, nu e extragere reală</div> : null}
             <div className="tk-give-code">{winner.code}</div>
             <div className="tk-give-who">
               {winner.buyerName} · biletul {winner.seq} din {winner.of}
             </div>
             <div className="tk-give-hint">Câștigă cine arată biletul cu codul ăsta.</div>
+            {winner.code.startsWith("DEMO-") ? <div className="tk-give-demo">demo</div> : null}
           </div>
         ) : null}
         {giveaway.winners.length ? (

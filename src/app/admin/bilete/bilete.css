@@ -39,10 +39,11 @@
 .tk-give-note { font-size: .9rem; opacity: .85; margin: .5rem 0 1rem; max-width: 60ch; }
 .tk-give-btn { font-size: 1rem; padding: .8rem 1.6rem; justify-self: start; align-self: flex-start; width: auto; }
 .tk-give-err { margin-top: .8rem; font-size: .9rem; color: #ffb4b4; }
-.tk-give-win { margin-top: 1.2rem; padding: 1.4rem; border-radius: 16px; background: var(--sun); color: #050816; text-align: center; }
+.tk-give-win { position: relative; margin-top: 1.2rem; padding: 1.4rem; border-radius: 16px; background: var(--sun); color: #050816; text-align: center; }
 .tk-give-code { font-family: ui-monospace, monospace; font-weight: 900; font-size: clamp(2.2rem, 9vw, 4.5rem); letter-spacing: .06em; line-height: 1; }
 .tk-give-who { font-weight: 800; margin-top: .6rem; font-size: 1.1rem; }
 .tk-give-hint { font-size: .85rem; opacity: .75; margin-top: .3rem; }
+.tk-give-demo { position: absolute; left: .9rem; bottom: .6rem; font-size: .75rem; opacity: .7; }
 .tk-give-list { margin: 1.2rem 0 0; padding-left: 1.2rem; display: grid; gap: .35rem; font-size: .88rem; }
 /* Gestionare bilete */
 .tk-mgr { display: grid; gap: .9rem; }
