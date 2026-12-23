@@ -27,6 +27,8 @@ const SALES: { v: EventState["sales"]; label: string }[] = [
   { v: "closed", label: "Vânzare închisă" },
 ];
 
+const DEMO_WINNERS = ["Alexandru Luca", "Razvan Ologu"];
+
 /** Admin bilete: starea vânzării, cifre pe wave-uri (se schimbă singure după vânzări), lista biletelor. */
 export default function TicketsBoard({
   event,
@@ -73,10 +75,24 @@ export default function TicketsBoard({
   const [winner, setWinner] = useState<GiveawayWinner | "empty" | null>(null);
   const [drawErr, setDrawErr] = useState<string | null>(null);
 
+  // /admin/bilete?demo=1: prezentare, nume fixe, nu atinge biletele reale si nu scrie nimic in baza
+  const [demoN, setDemoN] = useState(0);
+  const isDemo = () => new URLSearchParams(window.location.search).has("demo");
+
   async function draw() {
     setDrawing(true);
     setDrawErr(null);
     try {
+      if (isDemo()) {
+        const buyerName = DEMO_WINNERS[demoN];
+        setWinner(
+          buyerName
+            ? { code: `DEMO-000${demoN + 1}`, buyerName, seq: 1, of: 1, wonAt: new Date().toISOString() }
+            : "empty",
+        );
+        setDemoN(demoN + 1);
+        return;
+      }
       const r = await drawGiveaway();
       setWinner(r.status === "ok" ? r.winner : "empty");
       router.refresh();
@@ -200,6 +216,7 @@ export default function TicketsBoard({
           </p>
         ) : winner ? (
           <div className="tk-give-win" role="status">
+            {winner.code.startsWith("DEMO-") ? <div className="tk-give-hint">DEMO, nu e extragere reală</div> : null}
             <div className="tk-give-code">{winner.code}</div>
             <div className="tk-give-who">
               {winner.buyerName} · biletul {winner.seq} din {winner.of}
