@@ -10,6 +10,7 @@ import {
   type ScanResult,
   type TicketPlan,
 } from "@/contract/event";
+import { MerchCodesViewSchema, type MerchCode, type MerchCodesView } from "@/contract/merch-codes";
 
 /** Poarta: trimite ce a citit camera (sau codul scris) și primește verdictul. */
 export async function scanTicket(raw: string): Promise<ScanResult> {
@@ -84,6 +85,11 @@ async function adminPost(url: string, body: unknown): Promise<unknown> {
 /** Admin: codurile de reducere. Întoarce starea lor după salvare (care merg acum pe pagina de plată). */
 export async function savePromoCodes(codes: PromoCode[]): Promise<PromoCodesView> {
   return PromoCodesViewSchema.parse(await adminPost("/api/admin/tickets/codes", codes));
+}
+
+/** Admin: codurile de reducere la merch. */
+export async function saveMerchCodes(codes: MerchCode[]): Promise<MerchCodesView> {
+  return MerchCodesViewSchema.parse(await adminPost("/api/admin/merch-codes", codes));
 }
 
 /** Admin: face invitațiile și întoarce comanda lor (pentru link). */

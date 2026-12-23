@@ -19,6 +19,8 @@ const { eventTickets, eventTicketHolds, appSettings } = await import("@/db/schem
 const { computeWaves } = await import("@/contract/event");
 const { WAVE_PLAN } = await import("@/server/craciun-event");
 const T = await import("@/server/tickets");
+const M = await import("@/server/merch-codes");
+const { MerchCodesSchema } = await import("@/contract/merch-codes");
 const { sql } = await import("drizzle-orm");
 
 async function reset() {
@@ -27,7 +29,7 @@ async function reset() {
   await db
     .delete(appSettings)
     .where(
-      sql`${appSettings.key} like 'event-sales:%' or ${appSettings.key} like 'event-waves:%' or ${appSettings.key} like 'event-codes:%'`,
+      sql`${appSettings.key} like 'event-sales:%' or ${appSettings.key} like 'event-waves:%' or ${appSettings.key} like 'event-codes:%' or ${appSettings.key} = 'merch-codes'`,
     );
 }
 
@@ -626,6 +628,59 @@ describe("invitații", () => {
     assert.equal((await T.getOrder("inv_x", noStripe)).status, "not_found");
     assert.equal((await T.getOrder(`inv_${"a".repeat(24)}`, noStripe)).status, "not_found");
     assert.equal((await T.getOrder("inv_<script>alert(1)</script>xxxxxxxxxx", noStripe)).status, "not_found");
+  });
+});
+
+describe("coduri de reducere la merch", () => {
+  const code = (c: string, over: object = {}) => ({ code: c, kind: "percent", value: 20, item: "all", active: true, ...over });
+
+  test("procent, lei și pe produs; reducerea schimbată face cupon nou; scos = oprit în Stripe", async () => {
+    await reset();
+    const { stripe, calls } = fakeStripe();
+    const r = await M.saveMerchCodes([code("toate"), code("FES10", { kind: "amount", value: 10, item: "fes" })], stripe);
+    assert.ok(r.ok && r.view.every((c) => c.live));
+    const [all, fes] = calls.coupons;
+    assert.equal(all.percent_off, 20);
+    assert.equal(all.applies_to?.products?.length, 4);
+    assert.deepEqual([fes.amount_off, fes.currency, fes.percent_off], [1000, "ron", undefined]);
+    assert.equal(fes.applies_to?.products?.length, 1);
+
+    // fără schimbări: niciun apel nou
+    await M.saveMerchCodes([code("TOATE"), code("FES10", { kind: "amount", value: 10, item: "fes" })], stripe);
+    assert.deepEqual([calls.coupons.length, calls.promos.length, calls.promoUpdates.length], [2, 2, 0]);
+
+    // alt produs: codul vechi se oprește, merge unul nou; cel scos din listă se oprește
+    const r2 = await M.saveMerchCodes([code("TOATE", { item: "hanorac" })], stripe);
+    assert.ok(r2.ok);
+    assert.deepEqual(calls.promoUpdates.map(([id, p]) => [id, p.active]).sort(), [["promo_1", false], ["promo_2", false]]);
+    assert.equal(calls.coupons.length, 3);
+    assert.deepEqual((await M.getMerchCodes()).map((c) => [c.code, c.item, c.live]), [["TOATE", "hanorac", true]]);
+
+    // oprit și repornit: același cod
+    await M.saveMerchCodes([code("TOATE", { item: "hanorac", active: false })], stripe);
+    await M.saveMerchCodes([code("TOATE", { item: "hanorac" })], stripe);
+    assert.equal(calls.promos.length, 3);
+    assert.deepEqual(calls.promoUpdates.at(-1), ["promo_3", { active: true }]);
+  });
+
+  test("reduceri greșite = 400; Stripe căzut nu dublează codurile", async () => {
+    await reset();
+    const { stripe, calls } = fakeStripe([], { failPromoAt: 2 });
+    for (const bad of [
+      code("ABC", { value: 95 }),
+      code("ABC", { value: 1.5 }),
+      code("ABC", { value: 0 }),
+      code("ABC", { kind: "amount", value: 49 }), // fesul costă 50
+      code("ABC", { item: "bilet" }),
+    ]) {
+      const r = await M.saveMerchCodes([bad], stripe);
+      assert.ok(!r.ok && r.status === 400);
+    }
+    assert.ok(MerchCodesSchema.safeParse([code("ABC", { kind: "amount", value: 200, item: "hanorac" })]).success);
+    const half = await M.saveMerchCodes([code("UNU"), code("DOI")], stripe);
+    assert.ok(!half.ok && half.status === 502);
+    assert.ok((await M.saveMerchCodes([code("UNU"), code("DOI")], stripe)).ok);
+    assert.deepEqual(calls.promos.map((p) => p.code), ["UNU", "DOI"]);
   });
 });
 

@@ -40,6 +40,14 @@ export const MERCH_ITEM_IDS = Object.keys(MERCH_ITEMS) as [MerchItemId, ...Merch
  * the price carrying our lookup_key, otherwise creates a product + price once.
  */
 export async function getOrCreateMerchPrice(stripe: Stripe, item: MerchProduct = MERCH_TEE): Promise<string> {
+  return (await merchPrice(stripe, item)).id;
+}
+
+/** Prețul și produsul Stripe din spatele lui (codurile de reducere se leagă de produs). */
+export async function merchPrice(
+  stripe: Pick<Stripe, "prices">,
+  item: MerchProduct,
+): Promise<{ id: string; product: string }> {
   const existing = await stripe.prices.list({
     lookup_keys: [item.lookupKey],
     active: true,
@@ -48,7 +56,7 @@ export async function getOrCreateMerchPrice(stripe: Stripe, item: MerchProduct =
   const current = existing.data[0];
   // A Stripe price is immutable, so when the amount here changes we mint a new
   // one and move the lookup_key onto it (the old price stays, archived).
-  if (current && current.unit_amount === item.amountBani) return current.id;
+  if (current && current.unit_amount === item.amountBani) return { id: current.id, product: current.product as string };
 
   const price = await stripe.prices.create({
     currency: item.currency,
@@ -58,7 +66,7 @@ export async function getOrCreateMerchPrice(stripe: Stripe, item: MerchProduct =
     ...(current ? { product: current.product as string } : { product_data: { name: item.productName } }),
     metadata: { merch: item.lookupKey },
   });
-  return price.id;
+  return { id: price.id, product: price.product as string };
 }
 
 /** Full-name text field (required — guest checkout collects no address, so
